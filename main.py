@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-GULISTON ISH TOPISH BOTI (Optimallashtirilgan & Xavfsiz Versiya)
-=============================================================
-Guliston shahridagi ish o'rinlari haqida to'liq ma'lumot beruvchi Telegram bot.
+BİZNES BOSHLASH MASLAHATChISI BOTI (Biznes Advisor Bot)
+======================================================
+Foydalanuvchilarga biznes g'oyalar beruvchi, biznes reja tuzishga
+ko'maklashuvchi va moliyaviy hisob-kitoblarni amalga oshiruvchi Telegram bot.
 
+Muallif: 10 yillik tajribaga ega Professional Dasturchi
 Texnologiyalar: Python 3.10+, aiogram 3.x, SQLite3
-Muallif: Professional Pair-Programmer (10 yillik tajriba bilan)
 """
 
 import asyncio
@@ -39,15 +40,14 @@ load_dotenv()
 # ============================================================
 BOT_TOKEN = getenv("BOT_TOKEN")
 ADMIN_IDS = [int(x.strip()) for x in getenv("ADMIN_IDS", "").split(",") if x.strip()]
-DB_PATH = getenv("DB_PATH", "guliston_ish.db")
-PAGE_SIZE_LIST = 15
+DB_PATH = getenv("DB_PATH", "biznes_advisor.db")
 
 # Log tizimi
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
-logger = logging.getLogger("guliston_ish_bot")
+logger = logging.getLogger("biznes_advisor_bot")
 
 if not BOT_TOKEN:
     logger.critical("❌ BOT_TOKEN muhit o'zgaruvchisi topilmadi! Iltimos, .env faylini tekshiring.")
@@ -55,116 +55,305 @@ if not BOT_TOKEN:
 
 logger.info(f"✅ Bot sozlamalari muvaffaqiyatli yuklandi.")
 logger.info(f"⚙️ Baza yo'li: {DB_PATH}")
-logger.info(f"🛠 Admin ID ro'yxati: {ADMIN_IDS}")
 
 router = Router()
 
-EMPLOYMENT_TYPES = ["To'liq stavka", "Yarim stavka", "Masofaviy", "Amaliyot/Stajirovka", "Kunlik ish"]
+# ============================================================
+# BIZNES G'OYALAR BAZASI (Memory Database)
+# ============================================================
+CATEGORIES = {
+    "crafts": "📿 Biser va Qo'l mehnati",
+    "bakery": "🍰 Pishiriqlar va Shirinliklar",
+    "sales": "🛍 Savdo va Onlayn do'kon",
+    "services": "🧹 Xizmat ko'rsatish sohalari",
+    "digital": "💻 IT, Freelance va Raqamli biznes"
+}
 
-DEFAULT_CATEGORIES = [
-    "Savdo va sotuv", "Qurilish", "Ta'lim", "Xizmat ko'rsatish",
-    "IT va dasturlash", "Tibbiyot", "Transport / Haydovchi",
-    "Ishlab chiqarish", "Ofis / Kotibiyat", "Boshqa",
-]
+BUSINESS_IDEAS = {
+    "biser": {
+        "category": "crafts",
+        "title": "Biser (Munchoqli taqinchoqlar) tikish",
+        "capital": "300,000 - 800,000 so'm",
+        "tools": "Turli rangdagi biserlar (munchoqlar), maxsus igna, baliq ovi ipi (leska), furnituralar (qulflar, uzuk asoslari), to'qish stanogi (ixtiyoriy, qo'lda ham yasaladi).",
+        "description": "Biser to'qish va zargarlik buyumlari (uzuk, marjon, braslet) tayyorlash hozirda yoshlar va ayollar orasida juda ommabop. Kam sarmoya bilan uyda o'tirib boshlash mumkin.",
+        "steps": (
+            "1. YouTube yoki Instagramdan tekin darslar yordamida asosiy to'qish usullarini o'rganing.\n"
+            "2. Birlamchi materiallarni ulgurji bo'lgan Chorsu yoki mahalliy kantselyariya do'konlaridan arzon narxda sotib oling.\n"
+            "3. Ilk namunalarni (kamida 10-15 xil dizayn) yasab, yaqinlaringizga sovg'a qiling va ulardan fikr oling.\n"
+            "4. Estetik, chiroyli rasm va videolar olib, Instagram, Telegram va TikTok ijtimoiy tarmoqlarida sahifa oching va ularni joylashtiring."
+        ),
+        "marketing": "Pinterestdan chiroyli dizaynlarni oling, chiroyli qadoqlashga e'tibor bering, mijozlarga kichik sovg'alar yuboring va bloggerlarga reklama bering.",
+        "profit": "Bitta chiroyli munchoqli uzukning tannarxi 5,000 so'm, sotilishi 35,000 so'mdan 60,000 so'mgacha. Sof foyda 80% dan oshadi."
+    },
+    "sham": {
+        "category": "crafts",
+        "title": "Tabiiy sham va sovun ishlab chiqarish",
+        "capital": "500,000 - 1,500,000 so'm",
+        "tools": "Soya yoki asalari mumi (vosk), xushbo'y moylar, sham iplari (fitil), silikon qoliplar, sham quyish uchun idish, bo'yoqlar.",
+        "description": "Estetik, tabiiy va xushbo'y shamlar uylarga shinamlik berish va sovg'a sifatida juda ko'p sotib olinadi. Sovun tayyorlash ham xuddi shunday texnologiyaga asoslangan.",
+        "steps": (
+            "1. Soya mumi bilan ishlash va harorat rejimlarini o'rganing (vosk juda issiq bo'lsa xiralashadi).\n"
+            "2. Chiroyli shaklli silikon qoliplar va xushbo'y hidlar sotib oling.\n"
+            "3. O'zingizning logotipingiz bilan chiroyli qadoqlar buyurtma qiling (brending muhim!).\n"
+            "4. Instagram sahifa ochib, shamlarning yonish jarayoni haqida estetik videolar (Reels) yuklang."
+        ),
+        "marketing": "Sovg'abop to'plamlar (Gift box) yarating, bayramlar oldidan (8-mart, Yangi yil, tug'ilgan kunlar) faol reklama bering.",
+        "profit": "Bitta sham tannarxi 15,000-20,000 so'm, sotilishi 70,000-120,000 so'm. Oylik 50 ta sham sotib 3,000,000 so'm sof foyda topsa bo'ladi."
+    },
+    "tikuv": {
+        "category": "crafts",
+        "title": "Uy tikuvchiligi va dizayn",
+        "capital": "2,000,000 - 5,000,000 so'm",
+        "tools": "Tikuv mashinasi (masalan, Janome yoki Singer), qaychi, iplar, turli matolar, o'lchov tasmasi.",
+        "description": "Ayollar ko'ylaklari, bolalar kiyimlari yoki yotoq choyshablarini tikish doimiy talabga ega biznesdir. Bini o'z uyingizda kichik burchakda boshlashingiz mumkin.",
+        "steps": (
+            "1. Tikuvchilik kursini tamomlang yoki mahoratli chevarlarga shogird tushing.\n"
+            "2. Oddiy choyshab yoki bolalar kiyimlarini tikishdan boshlang (bularni tikish osonroq).\n"
+            "3. Mahallangizdagi ayollarga o'z xizmatlaringizni taklif qiling.\n"
+            "4. Tikkan kiyimlaringizni kiyib, chiroyli suratlar orqali onlayn buyurtmalar qabul qiling."
+        ),
+        "marketing": "Mijozlarga mato tanlashda yordam bering, buyurtmalarni o'z vaqtida va sifatli topshiring, 'og'izdan og'izga' reklama bu sohada eng yaxshisidir.",
+        "profit": "Bitta choyshab tikish xizmati 50,000 so'm (mato mijozdan). Kuniga 2 ta choyshab tikib, oyiga 3,000,000 so'm sof foyda olish mumkin."
+    },
+    "tort": {
+        "category": "bakery",
+        "title": "Uy sharoitida tort va kapkeyklar pishirish",
+        "capital": "1,500,000 - 3,500,000 so'm",
+        "tools": "Pech (duxovka), kuchli mikser, aylanadigan stolcha, konditer qoplari va nasadkalari, elektron tarozu.",
+        "description": "Tug'ilgan kunlar, to'ylar va bayramlar uchun buyurtma asosida eksklyuziv tortlar pishirish. Uy bekalari uchun eng daromadli ishlardan biri.",
+        "steps": (
+            "1. Shirinliklar pishirish bo'yicha mahorat darslarida qatnashing (retseptlar aniq bo'lishi shart).\n"
+            "2. Birlamchi konditer uskunalarini va sifatli xomashyolarni (sariyog', qaymoq, shokolad) sotib oling.\n"
+            "3. Yaqinlaringiz uchun tort pishirib, kesilgan holati va bezalishini professional tarzda rasmga oling.\n"
+            "4. Telegram kanal va Instagram ochib, buyurtma olishni boshlang (kamida 3 kun oldin buyurtma oling)."
+        ),
+        "marketing": "Mijozlarga tort ichidagi kremlarni (nachinka) tanlash imkonini bering, toza va halol masalliqlardan foydalanishingizni ta'kidlang.",
+        "profit": "Tannarxi 70,000 so'm bo'lgan 1.5 kg tortni 180,000-250,000 so'mga sotish mumkin. Oylik 20-30 ta buyurtma 3,000,000 - 5,000,000 so'm sof foyda keltiradi."
+    },
+    "yarim_tayyor": {
+        "category": "bakery",
+        "title": "Yarim tayyor xamir ovqatlar (Chuchvara, Mantilar)",
+        "capital": "500,000 - 1,500,000 so'm",
+        "tools": "Go'sht qiymalagich (myasorubka), xamir yoyish taxtasi, muzlatkich (morozilnik), elektron tarozu, maxsus qadoq paketlari.",
+        "description": "Hozirgi vaqtda ishlaydigan ayollar ko'pligi sababli yarim tayyor muzlatilgan taomlarga (chuchvara, manti, somsa, do'lma) talab juda yuqori.",
+        "steps": (
+            "1. Sifatli go'sht va un mahsulotlarini yetkazib beruvchilarni toping.\n"
+            "2. Uy sharoitida toza va gigiyena qoidalariga rioya qilgan holda mahsulotlarni tayyorlang va muzlating.\n"
+            "3. O'z logotipingiz bo'lgan yorliq (stiker) yopishtirilgan paketlarga chiroyli qadoqlang.\n"
+            "4. Mahalladagi do'konlar, qo'shnilar va telegram guruhlarga e'lon bering."
+        ),
+        "marketing": "Mahsulotning tarkibi 100% toza va halol go'shtdan ekanligiga kafolat bering, gigiyena jarayonini videoga olib sahifangizga qo'ying.",
+        "profit": "1 kg chuchvara tannarxi (go'sht, un, piyoz) taxminan 45,000 so'm bo'lsa, sotilishi 75,000 - 90,000 so'm. Kuniga 5 kg sotib, oyiga 5,000,000 so'm topsa bo'ladi."
+    },
+    "lavash": {
+        "category": "bakery",
+        "title": "Mini Fast-food (Lavash va Burger) nuqtasi",
+        "capital": "8,000,000 - 15,000,000 so'm",
+        "tools": "Lavash apparati (press), mini pech, stol, muzlatkich, pichoqlar va idishlar, ingredientlar uchun maxsus qutilar.",
+        "description": "Ko'chada, maktab yoki universitetlar yaqinida kichik fast-food shoxobchasi ochish. Tez tayyor bo'lishi va ommabopligi sababli tez aylanadigan biznes.",
+        "steps": (
+            "1. Odam gavjum bo'lgan joydan kichik ijara joy toping (2-5 kv.m yetarli).\n"
+            "2. Kerakli sanitariya va yong'in xavfsizligi ruxsatnomalarini rasmiylashtiring.\n"
+            "3. Sifatli go'sht, lavash xamiri va souslarni tayyorlash sirlarini o'rganing (sous ta'm belgilaydi).\n"
+            "4. Ochilish kuni aksiya qiling (masalan, bitta lavash olganga ichimlik bepul)."
+        ),
+        "marketing": "Bannerlar, chiroyli chiroqlar va eng muhimi - tozalik. Yetkazib berish xizmatlari (Yandex, Express24) bilan hamkorlik qiling.",
+        "profit": "Lavash sotuvidan o'tacha sof foyda marjasi 30-40%. Kuniga 50 ta lavash sotilsa, oylik sof foyda 7,000,000 so'mdan oshadi."
+    },
+    "clothes": {
+        "category": "sales",
+        "title": "Telegram/Instagram kiyim-kechak do'koni",
+        "capital": "1,500,000 - 5,000,000 so'm",
+        "tools": "Smartfon, internet, ulgurji bozorlar (Abu Saxiy, Chorsu, O'rikzor) yoki Turkiya/Xitoydan tovar olib keluvchi kanallar.",
+        "description": "Do'kon ijarasiga pul sarflamasdan, ijtimoiy tarmoqlar orqali zamonaviy kiyimlarni sotish. Dropshipping usulida sarmoyasiz ham boshlasa bo'ladi.",
+        "steps": (
+            "1. Torroq yo'nalishni tanlang (masalan, faqat ayollar nimchalari, bolalar sport kiyimlari yoki erkaklar ko'ylaklari).\n"
+            "2. Ulgurji narxda tovar yetkazib beruvchilarni toping (Kargo kanallari yoki Abu Saxiydan).\n"
+            "3. Telegram kanal ochib, tovarlarni professional rasm va o'lchamlari bilan joylang.\n"
+            "4. BTS yoki Fargo kabi kuryerlik xizmatlari orqali viloyatlarga yetkazib berishni yo'lga qo'ying."
+        ),
+        "marketing": "Instagramda Reels orqali kiyimlarni kiyib ko'rsatib video oling. Bu rasmlarga qaraganda 5 barobar ko'proq mijoz jalb qiladi.",
+        "profit": "Har bir kiyimdan 50,000 - 150,000 so'mgacha foyda qoladi. Kuniga 3 ta buyurtma oyiga 6,000,000 so'mdan ko'p sof daromad beradi."
+    },
+    "cosmetics": {
+        "category": "sales",
+        "title": "Parfyumeriya va Koreya kosmetikasi savdosi",
+        "capital": "2,000,000 - 6,000,000 so'm",
+        "tools": "Original atir moylari, shisha flakonlar (shisha idishlar), kosmetika mahsulotlari ulgurji yetkazib beruvchisi.",
+        "description": "Atirlarni millilitrlab sotish (tuyma atirlar) va mashhur Koreya kosmetika vositalarini onlayn yoki kichik peshtaxta orqali realizatsiya qilish.",
+        "steps": (
+            "1. Toshkentdagi ulgurji distribyutorlardan faqat original va sifatli kosmetikalarni saralab oling.\n"
+            "2. Hozirda trendda bo'lgan terini parvarish qilish vositalarini (krem, tonik, serum) o'rganib chiqing.\n"
+            "3. Mijozlarga qaysi mahsulot qanday teriga mos kelishi bo'yicha bepul maslahat bering (ekspert bo'ling).\n"
+            "4. Chiroyli sovg'abop qutilar shakllantiring."
+        ),
+        "marketing": "Mijozlarga o'z teringizda sinab ko'rsatilgan videolar yuklang, har bir xarid uchun sovg'a sifatida tekin yuz maskalari qo'shib bering.",
+        "profit": "Kosmetika savdosida marja 35-50% gacha. Oylik o'rtacha aylanma 10 mln so'm bo'lsa, sof foyda 3.5 - 5 mln so'm bo'ladi."
+    },
+    "dropship": {
+        "category": "sales",
+        "title": "Xitoydan (Taobao/1688) dropshipping qilish",
+        "capital": "1,000,000 - 3,000,000 so'm",
+        "tools": "Kompyuter yoki telefon, kargo (yuk tashuvchi) kompaniyada shaxsiy kabinet, to'lov uchun karta.",
+        "description": "Xitoyning arzon ulgurji saytlaridan trenddagi mahsulotlarni tanlab, O'zbekiston bozorida oldindan to'lov (predoplata) asosida yoki kichik zaxira bilan sotish.",
+        "steps": (
+            "1. Xitoy saytlaridan tovar buyurtma qilishni o'rgatuvchi darslarni ko'ring va kargo tanlang.\n"
+            "2. O'zbekistonda trend bo'lgan mahsulotlarni (masalan, mini proyektorlar, aqlli soatlar, oshxona jihozlari) aniqlang.\n"
+            "3. Mahsulotlarni chiroyli reklama roliklari bilan kanalingizga yuklang.\n"
+            "4. Buyurtmalarni kuryerlar orqali mijoz uylarigacha yetkazing."
+        ),
+        "marketing": "Telegram guruhlar va Instagram orqali maqsadli reklama (Target) sozlang, eng arzon narxlar sizda ekanligini ko'rsating.",
+        "profit": "Tovarni Xitoydan 3$ ga olib, O'zbekistonda 120,000 so'mga (kuryer va kargo bilan 70,000 tannarx) sotish mumkin. Oylik o'rtacha sof foyda: 4,000,000 - 10,000,000 so'm."
+    },
+    "cleaning": {
+        "category": "services",
+        "title": "Professional tozalash (Cleaning) xizmati",
+        "capital": "1,000,000 - 3,000,000 so'm",
+        "tools": "Changyutgich, shisha tozalagich uskunalar, sifatli kimyoviy yuvish vositalari, tozalash lattalari, rezina qo'lqoplar.",
+        "description": "Uylar, ofislar va yangi bitgan binolarni qurilishdan keyin professional darajada tozalab berish xizmati. Juda tez rivojlanayotgan soha.",
+        "steps": (
+            "1. Sifatli tozalash vositalari va kimyoviy moddalarni sotib oling (sirtlarni buzib qo'ymaslik uchun o'rganing).\n"
+            "2. O'zingiz bilan ishlaydigan 1 yoki 2 nafar ishonchli yordamchi yollang.\n"
+            "3. Narxlar paketini e'lon qiling (kvadrat metrga qarab yoki xonalar soniga qarab).\n"
+            "4. Ish boshlanishidan oldingi va keyingi holatlarni rasmga olib, portfolioni boyitib boring."
+        ),
+        "marketing": "Instagramda 'Before/After' (Tozalashdan oldin va keyin) kontentini yarating. Bu mijozda katta ishonch uyg'otadi.",
+        "profit": "1 xonali uyni oddiy tozalash 300,000 so'm, qurilishdan keyin esa 600,000 so'm. Oylik 15 ta buyurtmadan 5 mln dan 12 mln gacha sof foyda chiqadi (yordamchilar oyligi chegirilganda)."
+    },
+    "tutor": {
+        "category": "services",
+        "title": "Uyda repetitorlik yoki mini to'garaklar ochish",
+        "capital": "300,000 - 1,000,000 so'm",
+        "tools": "Yaxshi doska (markerli), parta va stullar, darsliklar va tarqatma materiallar.",
+        "description": "Agar ma'lum bir fanni (Matematika, Ingliz tili, Rus tili, Kimyo) yaxshi bilsangiz, uyda yoki kichik ijaraga olingan xonada o'quvchilarga dars o'tish.",
+        "steps": (
+            "1. O'zingiz eng kuchli bo'lgan fanni va dars dasturini tanlang.\n"
+            "2. Uyning bitta xonasini doska va stullar bilan jihozlang.\n"
+            "3. Mahalladagi maktablar va ota-onalar guruhlarida e'lon bering.\n"
+            "4. Birinchi darsni mutlaqo bepul (ochiq dars) qilib o'ting va ota-onalarni taklif qiling."
+        ),
+        "marketing": "O'quvchilarning natijalarini (imtihon baholari, yutuqlari) ota-onalarga muntazam ko'rsatib boring.",
+        "profit": "Bitta o'quvchidan guruhda oyiga 200,000-300,000 so'm olinadi. 3 ta guruhda 6 tadan o'quvchi bo'lsa (jami 18 ta), oylik sof foyda 3.6 - 5.4 mln so'm bo'ladi."
+    },
+    "detailing": {
+        "category": "services",
+        "title": "Mobil avto-kimyoviy tozalash (Deteyling)",
+        "capital": "3,000,000 - 7,000,000 so'm",
+        "tools": "Bug' generatori yoki yuvish changyutgichi (ekstraktor - masalan, Karcher), maxsus avto-shampunlar va salondagi dog'larni ketkazuvchi vositalar.",
+        "description": "Mijozning uyiga borib, avtomobil salonini professional kimyoviy tozalash (himchistka) xizmatini ko'rsatish.",
+        "steps": (
+            "1. Avtomobil salonidagi turli sirtlar (charm, alkantara, mato) bilan ishlash texnologiyasini o'rganing.\n"
+            "2. Kerakli mobil yuvish apparatlarini sotib oling.\n"
+            "3. Mashinangiz bo'lsa, uskunalarni yuklab mijoz manziligacha boring.\n"
+            "4. Sifatli va tezkor xizmat ko'rsatib, mijozlar telefon raqamlarini bazaga yig'ing."
+        ),
+        "marketing": "Yutuqli o'yinlar o'tkazing, doimiy mijozlarga avtomobil kuzovini bepul mumlash (vosk) xizmatini qo'shib bering.",
+        "profit": "Bitta yengil avtomobil salonini tozalash 500,000 - 800,000 so'm. Oylik 15 ta buyurtmadan 6,000,000 - 9,000,000 so'm sof foyda."
+    },
+    "smm": {
+        "category": "digital",
+        "title": "SMM (Ijtimoiy tarmoqlar marketingi) agentligi",
+        "capital": "0 so'm (kompyuter va internet bo'lsa)",
+        "tools": "Smartfon yoki noutbuk, Canva, CapCut, Photoshop va video olish uchun qo'shimcha chiroq (ring light).",
+        "description": "Kafelar, do'konlar, xususiy klinikalarning Instagram/Telegram sahifalarini yuritish, rasmlar dizayni va video Reels'lar tayyorlash.",
+        "steps": (
+            "1. YouTubeda bepul SMM, target va mobilografiya kurslarini oxirigacha ko'rib o'rganing.\n"
+            "2. O'zingiz uchun chiroyli portfolio tayyorlang (dizayn va video namunalari).\n"
+            "3. Mahalliy kichik tadbirkorlarga borib, 1 hafta bepul xizmat ko'rsatishni taklif qiling.\n"
+            "4. Natija ko'rsatgandan so'ng, ularni oylik shartnomaga o'tkazing."
+        ),
+        "marketing": "O'z sahifangizni juda sifatli yuriting, foydali ma'lumotlar ulashing. Mijozlar sizni ishingiz sifatidan topib kelishadi.",
+        "profit": "Bitta mijoz sahifasini yuritish oyiga 1,500,000 - 3,500,000 so'm. Bir vaqtning o'zida 3-4 ta mijoz bilan ishlab, oyiga 6,000,000 - 12,000,000 so'm topsa bo'ladi."
+    },
+    "design": {
+        "category": "digital",
+        "title": "Grafik Dizayn va Brending",
+        "capital": "0 - 4,000,000 so'm (kompyuter kerak)",
+        "tools": "Photoshop, Illustrator, Figma dasturlari va o'rtacha kuchdagi kompyuter.",
+        "description": "Kompaniyalar uchun logotiplar, tashrif qog'ozlari, bannerlar, ijtimoiy tarmoq postlari va brend-buklar yaratish xizmati.",
+        "steps": (
+            "1. Adobe Illustrator va Photoshop dasturlarini mukammal o'rganing.\n"
+            "2. Behance yoki Dribbble saytlarida o'z portfoliongizni yarating.\n"
+            "3. Freelance birjalarida (Fiverr, Upwork, Telegramdagi kanallar) buyurtmalar qidiring.\n"
+            "4. Mahalliy yangi ochilayotgan brendlarga logotip taklif qiling."
+        ),
+        "marketing": "Mashhur brendlarning logotiplarini bepul qayta loyihalab (redesign), ijtimoiy tarmoqlarga joylang va ularni belgilang (tag). Bu katta e'tibor jalb qiladi.",
+        "profit": "Bitta logotip narxi 300,000 so'mdan boshlanadi va 3,000,000 so'mgacha borishi mumkin. Oylik sof foyda: 4,000,000 - 15,000,000 so'm."
+    },
+    "bot_dev": {
+        "category": "digital",
+        "title": "Telegram botlar yaratish va dasturlash",
+        "capital": "0 so'm (noutbuk va internet)",
+        "tools": "Noutbuk (dasturlash muhiti o'rnatilgan), Python tili asoslari, aiogram yoki telebot kutubxonalari.",
+        "description": "Kompaniyalar, do'konlar va o'quv markazlari uchun avtomatlashtirilgan Telegram botlar yaratib berish xizmati.",
+        "steps": (
+            "1. Python dasturlash tili asoslarini o'rganing.\n"
+            "2. Telegram API va aiogram kutubxonasi bilan ishlashni o'rganing (aynan ushbu bot kabi!).\n"
+            "3. Bir nechta namunaviy botlar (do'kon-bot, feedback-bot, admin-bot) yarating.\n"
+            "4. Mahalliy tadbirkorlarga ularning ishini osonlashtiradigan botlarni taklif qiling."
+        ),
+        "marketing": "Botlar orqali korxonalar qancha vaqt va pul tejashi mumkinligini ko'rsatuvchi taqdimotlar tayyorlang.",
+        "profit": "Oddiy bot yaratish 1,000,000 so'm, murakkab tizimlar esa 5,000,000 so'mdan boshlanadi. Oyiga 2-3 ta buyurtma olish mumkin."
+    }
+}
 
 # ============================================================
-# DATABASE QATLAMI (Thread-Safe & Context-Managed)
+# DATABASE QATLAMI (SQLite Context-Managed)
 # ============================================================
 def get_conn():
-    """SQLite ulanishini ochish va Row factory bilan sozlash"""
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
-
 def init_db():
-    """Ma'lumotlar bazasini va jadvallarni yaratish"""
     with get_conn() as conn:
         cur = conn.cursor()
         cur.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                telegram_id INTEGER UNIQUE NOT NULL,
+                telegram_id INTEGER PRIMARY KEY,
                 full_name TEXT,
                 phone TEXT,
                 username TEXT,
-                is_blocked INTEGER DEFAULT 0,
                 created_at TEXT
             );
 
-            CREATE TABLE IF NOT EXISTS categories (
+            CREATE TABLE IF NOT EXISTS business_plans (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT UNIQUE NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS jobs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                category_id INTEGER,
-                title TEXT,
-                description TEXT,
-                employment_type TEXT,
-                salary_min INTEGER,
-                salary_max INTEGER,
-                district TEXT,
-                phone TEXT,
-                contact_name TEXT,
-                status TEXT DEFAULT 'approved',   -- approved / pending / rejected
-                posted_by INTEGER,
+                telegram_id INTEGER,
+                idea_name TEXT,
+                capital TEXT,
+                target_audience TEXT,
+                marketing_channel TEXT,
                 created_at TEXT,
-                FOREIGN KEY(category_id) REFERENCES categories(id)
+                FOREIGN KEY(telegram_id) REFERENCES users(telegram_id)
             );
 
             CREATE TABLE IF NOT EXISTS favorites (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                job_id INTEGER,
-                UNIQUE(user_id, job_id)
+                telegram_id INTEGER,
+                idea_key TEXT,
+                PRIMARY KEY (telegram_id, idea_key),
+                FOREIGN KEY(telegram_id) REFERENCES users(telegram_id)
             );
 
-            CREATE TABLE IF NOT EXISTS resumes (
+            CREATE TABLE IF NOT EXISTS calc_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                full_name TEXT,
-                phone TEXT,
-                position TEXT,
-                experience TEXT,
-                description TEXT,
-                created_at TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS subscriptions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                category_id INTEGER,
-                UNIQUE(user_id, category_id)
-            );
-
-            CREATE TABLE IF NOT EXISTS reports (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                job_id INTEGER,
-                user_id INTEGER,
-                reason TEXT,
-                created_at TEXT
+                telegram_id INTEGER,
+                initial_cost REAL,
+                monthly_expense REAL,
+                price_per_unit REAL,
+                volume REAL,
+                net_profit REAL,
+                payback_months REAL,
+                created_at TEXT,
+                FOREIGN KEY(telegram_id) REFERENCES users(telegram_id)
             );
             """
         )
         conn.commit()
-
-        # Birlamchi toifalarni kiritish
-        cur.execute("SELECT COUNT(*) AS c FROM categories")
-        if cur.fetchone()["c"] == 0:
-            for name in DEFAULT_CATEGORIES:
-                cur.execute("INSERT OR IGNORE INTO categories(name) VALUES (?)", (name,))
-            conn.commit()
     logger.info("💾 Ma'lumotlar bazasi muvaffaqiyatli initsializatsiya qilindi.")
 
-
-def now() -> str:
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-
-
-# ---------- users ----------
+# DB CRUD FUNKSIYALARI
 def get_user(telegram_id: int):
     with get_conn() as conn:
         cur = conn.cursor()
@@ -172,16 +361,14 @@ def get_user(telegram_id: int):
         row = cur.fetchone()
         return dict(row) if row else None
 
-
 def create_user(telegram_id: int, full_name: str, username: str):
     with get_conn() as conn:
         cur = conn.cursor()
         cur.execute(
             "INSERT OR IGNORE INTO users(telegram_id, full_name, username, created_at) VALUES (?,?,?,?)",
-            (telegram_id, full_name, username, now()),
+            (telegram_id, full_name, username, datetime.datetime.now().strftime("%Y-%m-%d %H:%M")),
         )
         conn.commit()
-
 
 def set_user_phone(telegram_id: int, phone: str):
     with get_conn() as conn:
@@ -189,503 +376,153 @@ def set_user_phone(telegram_id: int, phone: str):
         cur.execute("UPDATE users SET phone=? WHERE telegram_id=?", (phone, telegram_id))
         conn.commit()
 
-
-def get_all_users(only_with_phone=False):
+def save_business_plan(telegram_id: int, idea_name: str, capital: str, target_audience: str, marketing_channel: str):
     with get_conn() as conn:
         cur = conn.cursor()
-        if only_with_phone:
-            cur.execute("SELECT * FROM users WHERE phone IS NOT NULL")
-        else:
-            cur.execute("SELECT * FROM users")
+        cur.execute(
+            """INSERT INTO business_plans(telegram_id, idea_name, capital, target_audience, marketing_channel, created_at)
+               VALUES (?,?,?,?,?,?)""",
+            (telegram_id, idea_name, capital, target_audience, marketing_channel,
+             datetime.datetime.now().strftime("%Y-%m-%d %H:%M")),
+        )
+        conn.commit()
+
+def get_user_plans(telegram_id: int):
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM business_plans WHERE telegram_id=? ORDER BY created_at DESC", (telegram_id,))
         return [dict(row) for row in cur.fetchall()]
 
-
-def is_admin(telegram_id: int) -> bool:
-    return telegram_id in ADMIN_IDS
-
-
-# ---------- categories ----------
-def get_categories():
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM categories ORDER BY name")
-        return [dict(row) for row in cur.fetchall()]
-
-
-def get_category(cat_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM categories WHERE id=?", (cat_id,))
-        row = cur.fetchone()
-        return dict(row) if row else None
-
-
-def add_category(name: str) -> bool:
+def add_favorite(telegram_id: int, idea_key: str):
     with get_conn() as conn:
         cur = conn.cursor()
         try:
-            cur.execute("INSERT INTO categories(name) VALUES (?)", (name,))
+            cur.execute("INSERT INTO favorites(telegram_id, idea_key) VALUES (?,?)", (telegram_id, idea_key))
             conn.commit()
             return True
         except sqlite3.IntegrityError:
             return False
 
-
-def delete_category(cat_id: int):
+def remove_favorite(telegram_id: int, idea_key: str):
     with get_conn() as conn:
         cur = conn.cursor()
-        cur.execute("DELETE FROM categories WHERE id=?", (cat_id,))
-        cur.execute("DELETE FROM jobs WHERE category_id=?", (cat_id,))
+        cur.execute("DELETE FROM favorites WHERE telegram_id=? AND idea_key=?", (telegram_id, idea_key))
         conn.commit()
 
-
-# ---------- jobs ----------
-def add_job(category_id, title, description, employment_type, salary_min, salary_max,
-            district, phone, contact_name, status, posted_by):
+def is_favorite(telegram_id: int, idea_key: str) -> bool:
     with get_conn() as conn:
         cur = conn.cursor()
-        cur.execute(
-            """INSERT INTO jobs(category_id, title, description, employment_type, salary_min,
-               salary_max, district, phone, contact_name, status, posted_by, created_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (category_id, title, description, employment_type, salary_min, salary_max,
-             district, phone, contact_name, status, posted_by, now()),
-        )
-        conn.commit()
-        return cur.lastrowid
-
-
-def get_job(job_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM jobs WHERE id=?", (job_id,))
-        row = cur.fetchone()
-        return dict(row) if row else None
-
-
-def count_jobs(category_id=None, status="approved"):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        if category_id:
-            cur.execute("SELECT COUNT(*) AS c FROM jobs WHERE status=? AND category_id=?", (status, category_id))
-        else:
-            cur.execute("SELECT COUNT(*) AS c FROM jobs WHERE status=?", (status,))
-        row = cur.fetchone()
-        return row["c"] if row else 0
-
-
-def get_job_by_offset(category_id, offset, status="approved"):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        if category_id:
-            cur.execute(
-                "SELECT * FROM jobs WHERE status=? AND category_id=? ORDER BY created_at DESC LIMIT 1 OFFSET ?",
-                (status, category_id, offset),
-            )
-        else:
-            cur.execute(
-                "SELECT * FROM jobs WHERE status=? ORDER BY created_at DESC LIMIT 1 OFFSET ?",
-                (status, offset),
-            )
-        row = cur.fetchone()
-        return dict(row) if row else None
-
-
-def get_pending_jobs():
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM jobs WHERE status='pending' ORDER BY created_at ASC")
-        return [dict(row) for row in cur.fetchall()]
-
-
-def update_job_status(job_id: int, status: str):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("UPDATE jobs SET status=? WHERE id=?", (status, job_id))
-        conn.commit()
-
-
-def delete_job(job_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("DELETE FROM jobs WHERE id=?", (job_id,))
-        cur.execute("DELETE FROM favorites WHERE job_id=?", (job_id,))
-        conn.commit()
-
-
-def update_job_field(job_id: int, field: str, value):
-    allowed = {"title", "description", "employment_type", "salary_min", "salary_max",
-               "district", "phone", "contact_name"}
-    if field not in allowed:
-        return
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute(f"UPDATE jobs SET {field}=? WHERE id=?", (value, job_id))
-        conn.commit()
-
-
-def search_jobs(keyword: str, limit=PAGE_SIZE_LIST):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        like = f"%{keyword}%"
-        cur.execute(
-            """SELECT * FROM jobs WHERE status='approved' AND
-               (title LIKE ? OR description LIKE ? OR district LIKE ?)
-               ORDER BY created_at DESC LIMIT ?""",
-            (like, like, like, limit),
-        )
-        return [dict(row) for row in cur.fetchall()]
-
-
-# ---------- favorites ----------
-def add_favorite(user_id: int, job_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        try:
-            cur.execute("INSERT INTO favorites(user_id, job_id) VALUES (?,?)", (user_id, job_id))
-            conn.commit()
-        except sqlite3.IntegrityError:
-            pass
-
-
-def remove_favorite(user_id: int, job_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("DELETE FROM favorites WHERE user_id=? AND job_id=?", (user_id, job_id))
-        conn.commit()
-
-
-def is_favorite(user_id: int, job_id: int) -> bool:
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT 1 FROM favorites WHERE user_id=? AND job_id=?", (user_id, job_id))
+        cur.execute("SELECT 1 FROM favorites WHERE telegram_id=? AND idea_key=?", (telegram_id, idea_key))
         return cur.fetchone() is not None
 
+def get_favorites(telegram_id: int):
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT idea_key FROM favorites WHERE telegram_id=?", (telegram_id,))
+        return [row["idea_key"] for row in cur.fetchall()]
 
-def get_favorites(user_id: int):
+def save_calc_result(telegram_id: int, initial: float, monthly: float, price: float, volume: float, profit: float, payback: float):
     with get_conn() as conn:
         cur = conn.cursor()
         cur.execute(
-            """SELECT jobs.* FROM jobs JOIN favorites ON jobs.id = favorites.job_id
-               WHERE favorites.user_id=? ORDER BY favorites.id DESC""",
-            (user_id,),
-        )
-        return [dict(row) for row in cur.fetchall()]
-
-
-# ---------- resumes ----------
-def add_resume(user_id, full_name, phone, position, experience, description):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute(
-            """INSERT INTO resumes(user_id, full_name, phone, position, experience, description, created_at)
-               VALUES (?,?,?,?,?,?,?)""",
-            (user_id, full_name, phone, position, experience, description, now()),
+            """INSERT INTO calc_history(telegram_id, initial_cost, monthly_expense, price_per_unit, volume, net_profit, payback_months, created_at)
+               VALUES (?,?,?,?,?,?,?,?)""",
+            (telegram_id, initial, monthly, price, volume, profit, payback,
+             datetime.datetime.now().strftime("%Y-%m-%d %H:%M")),
         )
         conn.commit()
 
-
-def get_resumes():
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM resumes ORDER BY created_at DESC")
-        return [dict(row) for row in cur.fetchall()]
-
-
-def get_user_resumes(user_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM resumes WHERE user_id=? ORDER BY created_at DESC", (user_id,))
-        return [dict(row) for row in cur.fetchall()]
-
-
-# ---------- subscriptions ----------
-def add_subscription(user_id: int, category_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        try:
-            cur.execute("INSERT INTO subscriptions(user_id, category_id) VALUES (?,?)", (user_id, category_id))
-            conn.commit()
-        except sqlite3.IntegrityError:
-            pass
-
-
-def remove_subscription(user_id: int, category_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("DELETE FROM subscriptions WHERE user_id=? AND category_id=?", (user_id, category_id))
-        conn.commit()
-
-
-def is_subscribed(user_id: int, category_id: int) -> bool:
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT 1 FROM subscriptions WHERE user_id=? AND category_id=?", (user_id, category_id))
-        return cur.fetchone() is not None
-
-
-def get_user_subscriptions(user_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute(
-            """SELECT categories.* FROM categories JOIN subscriptions
-               ON categories.id = subscriptions.category_id WHERE subscriptions.user_id=?""",
-            (user_id,),
-        )
-        return [dict(row) for row in cur.fetchall()]
-
-
-def get_subscribers_for_category(category_id: int):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute(
-            """SELECT users.telegram_id FROM users JOIN subscriptions
-               ON users.telegram_id = subscriptions.user_id WHERE subscriptions.category_id=?""",
-            (category_id,),
-        )
-        return [row["telegram_id"] for row in cur.fetchall()]
-
-
-# ---------- reports ----------
-def add_report(job_id: int, user_id: int, reason: str):
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute(
-            "INSERT INTO reports(job_id, user_id, reason, created_at) VALUES (?,?,?,?)",
-            (job_id, user_id, reason, now()),
-        )
-        conn.commit()
-
-
-def get_reports():
-    with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute(
-            """SELECT reports.*, jobs.title AS job_title FROM reports
-               LEFT JOIN jobs ON jobs.id = reports.job_id ORDER BY reports.created_at DESC"""
-        )
-        return [dict(row) for row in cur.fetchall()]
-
-
-# ---------- statistika ----------
-def get_stats():
+def get_db_stats():
     with get_conn() as conn:
         cur = conn.cursor()
         stats = {}
         cur.execute("SELECT COUNT(*) AS c FROM users")
         stats["users"] = cur.fetchone()["c"]
-        cur.execute("SELECT COUNT(*) AS c FROM jobs WHERE status='approved'")
-        stats["jobs_approved"] = cur.fetchone()["c"]
-        cur.execute("SELECT COUNT(*) AS c FROM jobs WHERE status='pending'")
-        stats["jobs_pending"] = cur.fetchone()["c"]
-        cur.execute("SELECT COUNT(*) AS c FROM resumes")
-        stats["resumes"] = cur.fetchone()["c"]
-        cur.execute("SELECT COUNT(*) AS c FROM reports")
-        stats["reports"] = cur.fetchone()["c"]
-        cur.execute(
-            """SELECT categories.name AS name, COUNT(jobs.id) AS c FROM categories
-               LEFT JOIN jobs ON jobs.category_id = categories.id AND jobs.status='approved'
-               GROUP BY categories.id ORDER BY c DESC LIMIT 5"""
-        )
-        stats["top_categories"] = [dict(row) for row in cur.fetchall()]
+        cur.execute("SELECT COUNT(*) AS c FROM business_plans")
+        stats["plans"] = cur.fetchone()["c"]
+        cur.execute("SELECT COUNT(*) AS c FROM calc_history")
+        stats["calcs"] = cur.fetchone()["c"]
         return stats
-
 
 # ============================================================
 # FSM HOLATLARI
 # ============================================================
 class Reg(StatesGroup):
-    phone = State()
-
-
-class AddJob(StatesGroup):
-    category = State()
-    title = State()
-    description = State()
-    employment_type = State()
-    salary_min = State()
-    salary_max = State()
-    district = State()
-    phone = State()
-    contact_name = State()
-
-
-class SubmitJob(StatesGroup):
-    category = State()
-    title = State()
-    description = State()
-    employment_type = State()
-    salary_min = State()
-    salary_max = State()
-    district = State()
-    phone = State()
-    contact_name = State()
-
-
-class AddResume(StatesGroup):
-    full_name = State()
-    phone = State()
-    position = State()
-    experience = State()
-    description = State()
-
-
-class AddCategory(StatesGroup):
     name = State()
+    phone = State()
 
+class PlanFSM(StatesGroup):
+    idea_name = State()
+    capital = State()
+    target_audience = State()
+    marketing = State()
 
-class Broadcast(StatesGroup):
-    text = State()
-
-
-class SearchKw(StatesGroup):
-    keyword = State()
-
-
-class EditJobFSM(StatesGroup):
-    waiting_value = State()
-
-
-class ReportFSM(StatesGroup):
-    reason = State()
-
-
-# ============================================================
-# UTILS (Telefon raqami tozalash va tekshirish)
-# ============================================================
-def clean_and_validate_phone(phone_input: str) -> str | None:
-    """O'zbekiston telefon raqamini tozalash va to'g'ri formatga keltirish"""
-    cleaned = re.sub(r"[^\d+]", "", phone_input)
-    if re.match(r"^\d{9}$", cleaned):
-        return "+998" + cleaned
-    if re.match(r"^998\d{9}$", cleaned):
-        return "+" + cleaned
-    if re.match(r"^\+998\d{9}$", cleaned):
-        return cleaned
-    return None
-
+class CalcFSM(StatesGroup):
+    initial = State()
+    monthly = State()
+    price = State()
+    volume = State()
 
 # ============================================================
 # KLAVIATURALAR
 # ============================================================
-def phone_kb():
+def get_phone_kb():
     return ReplyKeyboardMarkup(
-        keyboard=[[KeyboardButton(text="📱 Raqamni yuborish", request_contact=True)]],
+        keyboard=[[KeyboardButton(text="📱 Kontaktni ulashish", request_contact=True)]],
         resize_keyboard=True,
+        one_time_keyboard=True
     )
 
-
-def main_menu_kb(telegram_id: int):
+def get_main_menu(telegram_id: int):
+    # E'tiborli dizayn - Emotsiyalar va aniq tartib bilan
     rows = [
-        [KeyboardButton(text="🔍 Ish qidirish"), KeyboardButton(text="📂 Kategoriyalar")],
-        [KeyboardButton(text="⭐ Saqlangan e'lonlar"), KeyboardButton(text="🔔 Obunalarim")],
-        [KeyboardButton(text="📝 Rezyume joylash"), KeyboardButton(text="📤 E'lon joylashtirish")],
-        [KeyboardButton(text="ℹ️ Yordam")],
+        [KeyboardButton(text="💡 Biznes G'oyalar"), KeyboardButton(text="📝 Biznes-Reja Tuzuvchi")],
+        [KeyboardButton(text="🧮 Moliyaviy Kalkulyator"), KeyboardButton(text="📚 Yo'riqnoma (Soliqlar)")],
+        [KeyboardButton(text="📣 Marketing Sirlari"), KeyboardButton(text="⭐ Saqlangan G'oyalar")],
+        [KeyboardButton(text="📊 Profil & Statistika"), KeyboardButton(text="ℹ️ Yordam")]
     ]
-    if is_admin(telegram_id):
-        rows.append([KeyboardButton(text="🛠 Admin panel")])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
+def get_cancel_kb():
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text="❌ Bekor qilish")]],
+        resize_keyboard=True
+    )
 
-def cancel_kb():
-    return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="❌ Bekor qilish")]], resize_keyboard=True)
-
-
-def categories_ikb(prefix="cat"):
-    cats = get_categories()
+def get_categories_ikb():
     buttons = []
+    # Kategoriyalarni ikkitadan qilib joylash
     row = []
-    for i, c in enumerate(cats, 1):
-        row.append(InlineKeyboardButton(text=c["name"], callback_data=f"{prefix}:{c['id']}"))
-        if i % 2 == 0:
+    for key, name in CATEGORIES.items():
+        row.append(InlineKeyboardButton(text=name, callback_data=f"cat:{key}"))
+        if len(row) == 2:
             buttons.append(row)
             row = []
     if row:
         buttons.append(row)
-    buttons.append([InlineKeyboardButton(text="🗂 Barcha ishlar", callback_data=f"{prefix}:0")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
-
-def employment_type_ikb(target: str):
-    buttons = [[InlineKeyboardButton(text=t, callback_data=f"et:{target}:{t}")] for t in EMPLOYMENT_TYPES]
+def get_ideas_list_ikb(cat_key: str):
+    buttons = []
+    for key, idea in BUSINESS_IDEAS.items():
+        if idea["category"] == cat_key:
+            buttons.append([InlineKeyboardButton(text=f"▪️ {idea['title']}", callback_data=f"idea:{key}")])
+    buttons.append([InlineKeyboardButton(text="🔙 Orqaga", callback_data="back_to_cats")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
-
-def job_nav_kb(job_id, category_id, offset, total, user_id):
-    nav_row = []
-    if offset > 0:
-        nav_row.append(InlineKeyboardButton(text="⬅️ Oldingi", callback_data=f"nav:{category_id}:{offset-1}"))
-    if offset < total - 1:
-        nav_row.append(InlineKeyboardButton(text="Keyingi ➡️", callback_data=f"nav:{category_id}:{offset+1}"))
-
-    fav_text = "💔 Saqlanganlardan olib tashlash" if is_favorite(user_id, job_id) else "⭐ Saqlash"
-    fav_cb = f"unfav:{job_id}:{category_id}:{offset}" if is_favorite(user_id, job_id) else f"fav:{job_id}:{category_id}:{offset}"
-
-    rows = []
-    if nav_row:
-        rows.append(nav_row)
-    rows.append([InlineKeyboardButton(text=fav_text, callback_data=fav_cb)])
-    rows.append([InlineKeyboardButton(text="📞 Bog'lanish", callback_data=f"contact:{job_id}")])
-    rows.append([InlineKeyboardButton(text="⚠️ Shikoyat qilish", callback_data=f"report:{job_id}")])
-    rows.append([InlineKeyboardButton(text="🗂 Kategoriyalarga qaytish", callback_data="back_cats")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def admin_menu_kb():
-    rows = [
-        [InlineKeyboardButton(text="➕ Ish qo'shish", callback_data="a_addjob")],
-        [InlineKeyboardButton(text="📋 Ishlarni boshqarish", callback_data="a_managejobs:0")],
-        [InlineKeyboardButton(text="✅ Tasdiqlash kutayotganlar", callback_data="a_pending")],
-        [InlineKeyboardButton(text="🗂 Kategoriyalar", callback_data="a_categories")],
-        [InlineKeyboardButton(text="📊 Statistika", callback_data="a_stats")],
-        [InlineKeyboardButton(text="📢 Xabar yuborish", callback_data="a_broadcast")],
-        [InlineKeyboardButton(text="👥 Foydalanuvchilar", callback_data="a_users")],
-        [InlineKeyboardButton(text="📄 Rezyumelar", callback_data="a_resumes:0")],
-        [InlineKeyboardButton(text="⚠️ Shikoyatlar", callback_data="a_reports")],
+def get_idea_detail_ikb(idea_key: str, user_id: int):
+    fav_text = "💔 Saqlanganlardan o'chirish" if is_favorite(user_id, idea_key) else "⭐ Saqlab qo'yish"
+    fav_data = f"unfav:{idea_key}" if is_favorite(user_id, idea_key) else f"fav:{idea_key}"
+    
+    buttons = [
+        [InlineKeyboardButton(text=fav_text, callback_data=fav_data)],
+        [InlineKeyboardButton(text="🧮 Kalkulyatorda hisoblash", callback_data=f"calc_idea:{idea_key}")],
+        [InlineKeyboardButton(text="🔙 Ro'yxatga qaytish", callback_data=f"back_to_list:{BUSINESS_IDEAS[idea_key]['category']}")]
     ]
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-# ============================================================
-# YORDAMCHI FUNKSIYALAR
-# ============================================================
-def format_job(job, category_name="—") -> str:
-    salary = "Kelishilgan holda"
-    if job["salary_min"] and job["salary_max"]:
-        salary = f"{job['salary_min']:,} — {job['salary_max']:,} so'm".replace(",", " ")
-    elif job["salary_min"]:
-        salary = f"{job['salary_min']:,} so'mdan".replace(",", " ")
-
-    text = (
-        f"💼 <b>{job['title']}</b>\n"
-        f"🗂 Kategoriya: {category_name}\n"
-        f"📝 Tavsif: {job['description']}\n"
-        f"⏰ Ish turi: {job['employment_type']}\n"
-        f"💰 Maosh: {salary}\n"
-        f"📍 Tuman/Manzil: {job['district']}\n"
-        f"👤 Aloqa: {job['contact_name']}\n"
-        f"📅 Joylashtirilgan: {job['created_at']}\n"
-    )
-    return text
-
-
-async def notify_subscribers(bot: Bot, category_id: int, job_id: int):
-    job = get_job(job_id)
-    if not job:
-        return
-    cat = get_category(category_id)
-    cat_name = cat["name"] if cat else "—"
-    subscribers = get_subscribers_for_category(category_id)
-    text = "🔔 Obuna bo'lgan kategoriyangizda yangi ish o'rni!\n\n" + format_job(job, cat_name)
-    for tg_id in subscribers:
-        try:
-            await bot.send_message(tg_id, text)
-        except Exception as e:
-            logger.warning(f"Foydalanuvchiga xabar yuborib bo'lmadi {tg_id}: {e}")
-
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 # ============================================================
-# START / RO'YXATDAN O'TISH
+# START / REGISTRATION HANDLERS
 # ============================================================
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext):
@@ -693,936 +530,643 @@ async def cmd_start(message: Message, state: FSMContext):
     user = get_user(message.from_user.id)
     if not user:
         create_user(message.from_user.id, message.from_user.full_name, message.from_user.username)
-        user = get_user(message.from_user.id)
-
-    if not user["phone"]:
         await message.answer(
-            "🏙 <b>Guliston ISH TOPISH botiga xush kelibsiz!</b>\n\n"
-            "Ushbu bot orqali Guliston shahridagi bo'sh ish o'rinlari haqida to'liq "
-            "ma'lumot olishingiz, o'z rezyumeni joylashingiz va hatto ish e'loni "
-            "joylashtirishingiz mumkin.\n\n"
-            "Davom etish uchun telefon raqamingizni yuboring 👇",
-            reply_markup=phone_kb(),
+            f"Assalomu alaykum, <b>{message.from_user.full_name}</b>! 👋\n\n"
+            "Sizni shaxsiy biznesingizni boshlash va uni rivojlantirishga mo'ljallangan "
+            "<b>Biznes Boshlash Maslahatchisi</b> aqlli botida ko'rib turganimdan juda xursandman! 🤝\n\n"
+            "Ushbu bot sizga eng foydali biznes g'oyalarni topishda, mukammal moliyaviy hisob-kitoblar "
+            "qilishda va shaxsiy biznes-rejangizni tuzishda ko'maklashadi. 🚀\n\n"
+            "Iltimos, sizga moslashtirilgan maslahatlarni bera olishim uchun avval ismingizni yozib yuboring (Masalan: Jamshid):"
+        )
+        await state.set_state(Reg.name)
+    elif not user["phone"]:
+        await message.answer(
+            f"Hurmatli <b>{user['full_name']}</b>, ro'yxatdan o'tishni yakunlash va botning barcha interaktiv "
+            "funktsiyalaridan to'liq foydalanish uchun pastdagi tugma orqali telefon raqamingizni ulashing 👇",
+            reply_markup=get_phone_kb()
         )
         await state.set_state(Reg.phone)
     else:
         await message.answer(
-            f"Assalomu alaykum, {message.from_user.full_name}! 👋\nBosh menyu:",
-            reply_markup=main_menu_kb(message.from_user.id),
+            f"Assalomu alaykum, muhtaram <b>{user['full_name']}</b>! O'z biznesingizni boshlashga tayyormisiz? 🚀\n\n"
+            "Quyidagi menyulardan birini tanlang. Men har qanday maslahatga tayyorman! 👇",
+            reply_markup=get_main_menu(message.from_user.id)
         )
 
+@router.message(Reg.name)
+async def reg_name(message: Message, state: FSMContext):
+    name = message.text.strip()
+    if len(name) < 2:
+        await message.answer("Iltimos, haqiqiy ismingizni kiriting (kamida 2 ta harf):")
+        return
+    
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("UPDATE users SET full_name=? WHERE telegram_id=?", (name, message.from_user.id))
+        conn.commit()
+        
+    await message.answer(
+        f"Rahmat, {name}! Endi esa pastdagi tugma orqali telefon raqamingizni yuboring 📱\n"
+        "Yoki xalqaro formatda yozib yuboring (Masalan: +998901234567):",
+        reply_markup=get_phone_kb()
+    )
+    await state.set_state(Reg.phone)
 
 @router.message(Reg.phone, F.contact)
 async def reg_phone_contact(message: Message, state: FSMContext):
-    set_user_phone(message.from_user.id, message.contact.phone_number)
+    phone = message.contact.phone_number
+    if not phone.startswith("+"):
+        phone = "+" + phone
+    set_user_phone(message.from_user.id, phone)
     await state.clear()
+    
+    user = get_user(message.from_user.id)
     await message.answer(
-        "✅ Ro'yxatdan muvaffaqiyatli o'tdingiz!\n\nBosh menyu:",
-        reply_markup=main_menu_kb(message.from_user.id),
+        f"Tabriklayman, <b>{user['full_name']}</b>! 🎉\n"
+        "Siz muvaffaqiyatli ro'yxatdan o'tdingiz. Keling, siz bilan ajoyib g'oyalarni muhokama qilamiz va "
+        "kelajakdagi muvaffaqiyatingizga poydevor qo'yamiz. Qani, boshladik!",
+        reply_markup=get_main_menu(message.from_user.id)
     )
-
 
 @router.message(Reg.phone, F.text)
 async def reg_phone_text(message: Message, state: FSMContext):
-    if message.text == "❌ Bekor qilish":
-        await cancel_any(message, state)
-        return
-
-    cleaned_phone = clean_and_validate_phone(message.text)
-    if cleaned_phone:
-        set_user_phone(message.from_user.id, cleaned_phone)
-        await state.clear()
-        await message.answer(
-            "✅ Ro'yxatdan muvaffaqiyatli o'tdingiz!\n\nBosh menyu:",
-            reply_markup=main_menu_kb(message.from_user.id),
-        )
+    text = message.text.strip()
+    cleaned = re.sub(r"[^\d+]", "", text)
+    
+    # O'zbekiston raqami tekshiruvi
+    if re.match(r"^\+?998\d{9}$", cleaned):
+        if not cleaned.startswith("+"):
+            cleaned = "+" + cleaned
+    elif re.match(r"^90\d{7}$|^91\d{7}$|^93\d{7}$|^94\d{7}$|^95\d{7}$|^97\d{7}$|^98\d{7}$|^99\d{7}$|^88\d{7}$|^33\d{7}$|^77\d{7}$", cleaned):
+        cleaned = "+998" + cleaned
     else:
         await message.answer(
-            "⚠️ Telefon raqami formati noto'g'ri.\n"
-            "Iltimos, telefon raqamingizni +998901234567 ko'rinishida kiriting yoki pastdagi tugma orqali yuboring 📱",
-            reply_markup=phone_kb()
+            "⚠️ Telefon raqami noto'g'ri ko'rinishda kiritildi.\n\n"
+            "Iltimos, pastdagi tugmani bosing yoki raqamingizni <code>+998901234567</code> ko'rinishida kiriting:"
         )
+        return
 
-
-@router.message(Reg.phone)
-async def reg_phone_invalid(message: Message):
-    await message.answer("Iltimos, pastdagi tugma orqali telefon raqamingizni yuboring 📱", reply_markup=phone_kb())
-
+    set_user_phone(message.from_user.id, cleaned)
+    await state.clear()
+    
+    user = get_user(message.from_user.id)
+    await message.answer(
+        f"Tabriklayman, <b>{user['full_name']}</b>! 🎉\n"
+        "Siz muvaffaqiyatli ro'yxatdan o'tdingiz. Asosiy menyudan o'zingizga qiziq bo'lgan bo'limni tanlang 👇",
+        reply_markup=get_main_menu(message.from_user.id)
+    )
 
 # ============================================================
-# BEKOR QILISH (universal)
+# CANCEL / BACK / HELP HANDLERS
 # ============================================================
 @router.message(F.text == "❌ Bekor qilish")
-async def cancel_any(message: Message, state: FSMContext):
+async def cancel_handler(message: Message, state: FSMContext):
     await state.clear()
-    await message.answer("Bekor qilindi. Bosh menyu:", reply_markup=main_menu_kb(message.from_user.id))
+    await message.answer(
+        "Amal bekor qilindi. Bosh menyudasiz. 😊",
+        reply_markup=get_main_menu(message.from_user.id)
+    )
 
-
-# ============================================================
-# YORDAM
-# ============================================================
 @router.message(F.text == "ℹ️ Yordam")
 async def help_handler(message: Message):
-    await message.answer(
-        "ℹ️ <b>Bot haqida qisqacha</b>\n\n"
-        "🔍 <i>Ish qidirish</i> — kategoriya bo'yicha e'lonlarni birma-bir ko'ring\n"
-        "📂 <i>Kategoriyalar</i> — barcha yo'nalishlar ro'yxati\n"
-        "⭐ <i>Saqlangan</i> — yoqtirgan e'lonlaringiz\n"
-        "🔔 <i>Obunalarim</i> — kategoriya bo'yicha yangi ish chiqsa xabar oling\n"
-        "📝 <i>Rezyume joylash</i> — ish beruvchilar sizni topishi uchun\n"
-        "📤 <i>E'lon joylashtirish</i> — o'zingiz ish e'loni joylang (admin tasdig'idan so'ng chiqadi)\n\n"
-        "Savol va takliflar uchun admin bilan bog'laning."
+    help_text = (
+        "<b>Biznes Boshlash Maslahatchisi Boti yordami:</b>\n\n"
+        "💡 <b>Biznes G'oyalar</b> — Qo'l mehnati, pishiriqlar, sotuv, xizmat ko'rsatish va IT yo'nalishlarida real biznes g'oyalari va ularning tahlillari.\n\n"
+        "📝 <b>Biznes-Reja Tuzuvchi</b> — Bosqichma-bosqich o'z shaxsiy biznes-rejangizni shakllantirish va uni profilga saqlash.\n\n"
+        "🧮 <b>Moliyaviy Kalkulyator</b> — Boshlang'ich kapital, kutilayotgan oylik sotuv va harajatlar kiritilib, sof foyda hamda biznesning o'zini oqlash muddatini (oyda) aniq hisoblab beruvchi modul.\n\n"
+        "📚 <b>Yo'riqnoma (Soliqlar)</b> — O'zbekistonda biznesni qanday qolf qonuniy boshlash, 'O'zini o'zi band qilgan shaxs' maqomini olish haqida batafsil ma'lumot.\n\n"
+        "📣 <b>Marketing Sirlari</b> — O'zbekiston bozorida mijozlarni mutlaqo bepul va minimal byudjet bilan jalb qilish strategiyalari.\n\n"
+        "⭐ <b>Saqlangan G'oyalar</b> — O'zingiz yoqtirgan g'oyalar ro'yxati.\n\n"
+        "<i>Agarda muammolar yuzaga kelsa, iltimos dasturchi yoki admin bilan bog'laning!</i>"
     )
-
+    await message.answer(help_text)
 
 # ============================================================
-# KATEGORIYALAR / ISH QIDIRISH (foydalanuvchi)
+# BIZNES G'OYALAR MODULE (Categories and Detail Pages)
 # ============================================================
-@router.message(F.text.in_({"📂 Kategoriyalar", "🔍 Ish qidirish"}))
-async def show_categories(message: Message):
+@router.message(F.text == "💡 Biznes G'oyalar")
+async def show_ideas_categories(message: Message):
     await message.answer(
-        "🗂 Quyidagi kategoriyalardan birini tanlang yoki barcha ishlarni ko'ring:",
-        reply_markup=categories_ikb("cat"),
-    )
-    await message.answer(
-        "Yoki kalit so'z bo'yicha qidirish uchun quyidagi tugmani bosing.",
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="🔎 Kalit so'z bo'yicha qidirish", callback_data="kw_search")]]
-        ),
+        "Qaysi yo'nalishda shaxsiy biznesingizni boshlamoqchisiz? "
+        "Quyidagi kategoriyalardan birini tanlang, men sizga eng sara g'oyalarni batafsil tushuntirib beraman: 👇",
+        reply_markup=get_categories_ikb()
     )
 
-
-@router.callback_query(F.data == "kw_search")
-async def kw_search_start(call: CallbackQuery, state: FSMContext):
-    await call.message.answer("Qidiruv so'zini yuboring (masalan: sotuvchi, haydovchi, IT...):", reply_markup=cancel_kb())
-    await state.set_state(SearchKw.keyword)
+@router.callback_query(F.data == "back_to_cats")
+async def back_to_categories(call: CallbackQuery):
+    await call.message.edit_text(
+        "Qaysi yo'nalishda shaxsiy biznesingizni boshlamoqchisiz? "
+        "Kategoriyalardan birini tanlang: 👇",
+        reply_markup=get_categories_ikb()
+    )
     await call.answer()
-
-
-@router.message(SearchKw.keyword)
-async def kw_search_result(message: Message, state: FSMContext):
-    await state.clear()
-    results = search_jobs(message.text.strip())
-    if not results:
-        await message.answer("😕 Hech narsa topilmadi. Boshqa so'z bilan urinib ko'ring.", reply_markup=main_menu_kb(message.from_user.id))
-        return
-    buttons = []
-    for job in results:
-        salary = f"{job['salary_min']:,} so'm".replace(",", " ") if job["salary_min"] else ""
-        buttons.append([InlineKeyboardButton(text=f"{job['title']} — {salary}", callback_data=f"srjob:{job['id']}")])
-    await message.answer(
-        f"🔎 Natijalar ({len(results)} ta topildi):",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
-    )
-    await message.answer("Bosh menyu:", reply_markup=main_menu_kb(message.from_user.id))
-
-
-@router.callback_query(F.data.startswith("srjob:"))
-async def show_search_job(call: CallbackQuery):
-    job_id = int(call.data.split(":")[1])
-    job = get_job(job_id)
-    if not job:
-        await call.answer("E'lon topilmadi.", show_alert=True)
-        return
-    cat = get_category(job["category_id"])
-    cat_name = cat["name"] if cat else "—"
-    fav_text = "💔 Saqlanganlardan olib tashlash" if is_favorite(call.from_user.id, job_id) else "⭐ Saqlash"
-    fav_cb = f"unfav:{job_id}:0:0" if is_favorite(call.from_user.id, job_id) else f"fav:{job_id}:0:0"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=fav_text, callback_data=fav_cb)],
-            [InlineKeyboardButton(text="📞 Bog'lanish", callback_data=f"contact:{job_id}")],
-            [InlineKeyboardButton(text="⚠️ Shikoyat qilish", callback_data=f"report:{job_id}")],
-        ]
-    )
-    await call.message.answer(format_job(job, cat_name), reply_markup=kb)
-    await call.answer()
-
 
 @router.callback_query(F.data.startswith("cat:"))
-async def browse_category(call: CallbackQuery):
-    category_id = int(call.data.split(":")[1]) or None
-    total = count_jobs(category_id)
-    if total == 0:
-        await call.answer("Bu bo'limda hozircha e'lon yo'q.", show_alert=True)
-        return
-    job = get_job_by_offset(category_id, 0)
-    cat = get_category(category_id) if category_id else None
-    cat_name = cat["name"] if cat else "Barcha ishlar"
-    text = f"📂 {cat_name} ({total} ta e'lon)\n\n" + format_job(job, cat_name)
-    kb = job_nav_kb(job["id"], category_id or 0, 0, total, call.from_user.id)
-    try:
-        await call.message.edit_text(text, reply_markup=kb)
-    except Exception:
-        pass
-    await call.answer()
-
-
-@router.callback_query(F.data.startswith("nav:"))
-async def navigate_job(call: CallbackQuery):
-    _, category_id, offset = call.data.split(":")
-    category_id = int(category_id) or None
-    offset = int(offset)
-    total = count_jobs(category_id)
-    job = get_job_by_offset(category_id, offset)
-    if not job:
-        await call.answer("E'lon topilmadi.", show_alert=True)
-        return
-    cat = get_category(category_id) if category_id else None
-    cat_name = cat["name"] if cat else "Barcha ishlar"
-    text = f"📂 {cat_name} ({total} ta e'lon)\n\n" + format_job(job, cat_name)
-    kb = job_nav_kb(job["id"], category_id or 0, offset, total, call.from_user.id)
-    try:
-        await call.message.edit_text(text, reply_markup=kb)
-    except Exception:
-        pass
-    await call.answer()
-
-
-@router.callback_query(F.data == "back_cats")
-async def back_to_categories(call: CallbackQuery):
-    try:
-        await call.message.edit_text("🗂 Kategoriyalardan birini tanlang:", reply_markup=categories_ikb("cat"))
-    except Exception:
-        pass
-    await call.answer()
-
-
-# ============================================================
-# UX REFRESH TIZIMI (Qidiruv & Saqlanganlar uchun to'g'ri yangilash)
-# ============================================================
-async def search_job_refresh(call: CallbackQuery, job_id: int):
-    job = get_job(job_id)
-    if not job:
-        return
-    cat = get_category(job["category_id"])
-    cat_name = cat["name"] if cat else "—"
-    fav_text = "💔 Saqlanganlardan olib tashlash" if is_favorite(call.from_user.id, job_id) else "⭐ Saqlash"
-    fav_cb = f"unfav:{job_id}:0:0" if is_favorite(call.from_user.id, job_id) else f"fav:{job_id}:0:0"
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=fav_text, callback_data=fav_cb)],
-            [InlineKeyboardButton(text="📞 Bog'lanish", callback_data=f"contact:{job_id}")],
-            [InlineKeyboardButton(text="⚠️ Shikoyat qilish", callback_data=f"report:{job_id}")],
-        ]
+async def show_ideas_by_category(call: CallbackQuery):
+    cat_key = call.data.split(":")[1]
+    cat_name = CATEGORIES.get(cat_key, "Noma'lum")
+    
+    await call.message.edit_text(
+        f"📂 <b>{cat_name}</b> yo'nalishidagi eng ommabop va daromadli biznes g'oyalari:\n\n"
+        "Batafsil ma'lumot olish uchun quyidagi g'oyalardan birini bosing: 👇",
+        reply_markup=get_ideas_list_ikb(cat_key)
     )
-    try:
-        await call.message.edit_reply_markup(reply_markup=kb)
-    except Exception:
-        pass
+    await call.answer()
 
+@router.callback_query(F.data.startswith("back_to_list:"))
+async def back_to_list(call: CallbackQuery):
+    cat_key = call.data.split(":")[1]
+    cat_name = CATEGORIES.get(cat_key, "Noma'lum")
+    await call.message.edit_text(
+        f"📂 <b>{cat_name}</b> yo'nalishidagi biznes g'oyalari ro'yxati:\n\n"
+        "G'oyalardan birini bosing: 👇",
+        reply_markup=get_ideas_list_ikb(cat_key)
+    )
+    await call.answer()
 
-async def navigate_job_refresh(call: CallbackQuery, category_id, offset):
-    total = count_jobs(category_id)
-    job = get_job_by_offset(category_id, offset) if total else None
-    if not job:
+@router.callback_query(F.data.startswith("idea:"))
+async def show_idea_detail(call: CallbackQuery):
+    idea_key = call.data.split(":")[1]
+    idea = BUSINESS_IDEAS.get(idea_key)
+    
+    if not idea:
+        await call.message.answer("Kechirasiz, ushbu g'oya topilmadi.")
+        await call.answer()
         return
-    cat = get_category(category_id) if category_id else None
-    cat_name = cat["name"] if cat else "Barcha ishlar"
-    text = f"📂 {cat_name} ({total} ta e'lon)\n\n" + format_job(job, cat_name)
-    kb = job_nav_kb(job["id"], category_id or 0, offset, total, call.from_user.id)
-    try:
-        await call.message.edit_text(text, reply_markup=kb)
-    except Exception:
-        pass
+        
+    detail_text = (
+        f"💡 <b>{idea['title']}</b>\n\n"
+        f"📝 <b>Tavsif:</b>\n<i>{idea['description']}</i>\n\n"
+        f"💰 <b>Boshlang'ich sarmoya:</b> {idea['capital']}\n\n"
+        f"🛠 <b>Kerakli uskunalar va xomashyo:</b>\n{idea['tools']}\n\n"
+        f"🚀 <b>Qadamma-qadam reja:</b>\n{idea['steps']}\n\n"
+        f"🎯 <b>Marketing va Mijoz topish:</b>\n{idea['marketing']}\n\n"
+        f"💸 <b>Kutilayotgan daromad:</b> {idea['profit']}"
+    )
+    
+    await call.message.edit_text(
+        detail_text,
+        reply_markup=get_idea_detail_ikb(idea_key, call.from_user.id)
+    )
+    await call.answer()
 
-
+# SAVE / UNSAVE FAVORITE IDEAS
 @router.callback_query(F.data.startswith("fav:"))
-async def fav_add(call: CallbackQuery):
-    _, job_id, category_id, offset = call.data.split(":")
-    job_id = int(job_id)
-    category_id = int(category_id)
-    offset = int(offset)
-    add_favorite(call.from_user.id, job_id)
-    await call.answer("⭐ Saqlandi!")
-    if category_id == 0:
-        await search_job_refresh(call, job_id)
+async def fav_idea(call: CallbackQuery):
+    idea_key = call.data.split(":")[1]
+    added = add_favorite(call.from_user.id, idea_key)
+    
+    if added:
+        await call.answer("G'oya saqlanganlar ro'yxatiga qo'shildi! ⭐")
     else:
-        await navigate_job_refresh(call, category_id or None, offset)
-
+        await call.answer("Ushbu g'oya allaqachon saqlangan.")
+        
+    # Tugmani yangilash
+    await call.message.edit_reply_markup(reply_markup=get_idea_detail_ikb(idea_key, call.from_user.id))
 
 @router.callback_query(F.data.startswith("unfav:"))
-async def fav_remove(call: CallbackQuery):
-    _, job_id, category_id, offset = call.data.split(":")
-    job_id = int(job_id)
-    category_id = int(category_id)
-    offset = int(offset)
-    remove_favorite(call.from_user.id, job_id)
-    await call.answer("Saqlanganlardan olib tashlandi.")
-    if category_id == 0:
-        await search_job_refresh(call, job_id)
-    elif category_id == -1:
-        try:
-            await call.message.delete()
-        except Exception:
-            await call.message.edit_text("❌ Ushbu e'lon saqlanganlardan olib tashlandi.")
-    else:
-        await navigate_job_refresh(call, category_id or None, offset)
+async def unfav_idea(call: CallbackQuery):
+    idea_key = call.data.split(":")[1]
+    remove_favorite(call.from_user.id, idea_key)
+    await call.answer("G'oya saqlanganlar ro'yxatidan o'chirildi! 💔")
+    
+    # Tugmani yangilash
+    await call.message.edit_reply_markup(reply_markup=get_idea_detail_ikb(idea_key, call.from_user.id))
 
-
-@router.callback_query(F.data.startswith("contact:"))
-async def contact_job(call: CallbackQuery):
-    job_id = int(call.data.split(":")[1])
-    job = get_job(job_id)
-    if not job:
-        await call.answer("Topilmadi", show_alert=True)
-        return
-    await call.answer()
-    await call.message.answer(
-        f"📞 Bog'lanish uchun:\n👤 {job['contact_name']}\n☎️ {job['phone']}"
-    )
-
-
-@router.callback_query(F.data.startswith("report:"))
-async def report_start(call: CallbackQuery, state: FSMContext):
-    job_id = int(call.data.split(":")[1])
-    await state.update_data(report_job_id=job_id)
-    await state.set_state(ReportFSM.reason)
-    await call.message.answer(
-        "⚠️ Shikoyat sababini qisqacha yozing (masalan: firibgarlik, noto'g'ri ma'lumon, spam):",
-        reply_markup=cancel_kb(),
-    )
-    await call.answer()
-
-
-@router.message(ReportFSM.reason)
-async def report_finish(message: Message, state: FSMContext):
-    data = await state.get_data()
-    add_report(data["report_job_id"], message.from_user.id, message.text.strip())
-    await state.clear()
-    await message.answer("✅ Shikoyatingiz qabul qilindi. Admin ko'rib chiqadi.", reply_markup=main_menu_kb(message.from_user.id))
-
-
-# ============================================================
-# SAQLANGANLAR / OBUNALAR
-# ============================================================
-@router.message(F.text == "⭐ Saqlangan e'lonlar")
-async def show_favorites_handler(message: Message):
+@router.message(F.text == "⭐ Saqlangan G'oyalar")
+async def show_favorites(message: Message):
     favs = get_favorites(message.from_user.id)
     if not favs:
-        await message.answer("Sizda saqlangan e'lonlar yo'q.")
-        return
-    for job in favs:
-        cat = get_category(job["category_id"])
-        cat_name = cat["name"] if cat else "—"
-        kb = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text="💔 Olib tashlash", callback_data=f"unfav:{job['id']}:-1:0")],
-                [InlineKeyboardButton(text="📞 Bog'lanish", callback_data=f"contact:{job['id']}")],
-            ]
+        await message.answer(
+            "Sizda hozircha saqlangan biznes g'oyalar mavjud emas. 😔\n"
+            "Biznes g'oyalar bo'limidan o'zingizga yoqqan g'oyalarni tagidagi '⭐ Saqlab qo'yish' tugmasi orqali saqlashingiz mumkin."
         )
-        await message.answer(format_job(job, cat_name), reply_markup=kb)
-
-
-@router.message(F.text == "🔔 Obunalarim")
-async def show_subscriptions(message: Message):
-    subs = get_user_subscriptions(message.from_user.id)
-    text = "🔔 Sizning obunalaringiz:\n\n"
-    if subs:
-        text += "\n".join(f"• {s['name']}" for s in subs)
-    else:
-        text += "Hozircha obunangiz yo'q."
-    await message.answer(text, reply_markup=subscribe_ikb(message.from_user.id))
-
-
-def subscribe_ikb(user_id):
-    cats = get_categories()
-    rows = []
-    for c in cats:
-        subscribed = is_subscribed(user_id, c["id"])
-        label = f"✅ {c['name']}" if subscribed else f"➕ {c['name']}"
-        cb = f"unsub:{c['id']}" if subscribed else f"sub:{c['id']}"
-        rows.append([InlineKeyboardButton(text=label, callback_data=cb)])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-@router.callback_query(F.data.startswith("sub:"))
-async def sub_add(call: CallbackQuery):
-    cat_id = int(call.data.split(":")[1])
-    add_subscription(call.from_user.id, cat_id)
-    await call.answer("Obuna bo'ldingiz ✅")
-    try:
-        await call.message.edit_reply_markup(reply_markup=subscribe_ikb(call.from_user.id))
-    except Exception:
-        pass
-
-
-@router.callback_query(F.data.startswith("unsub:"))
-async def sub_remove(call: CallbackQuery):
-    cat_id = int(call.data.split(":")[1])
-    remove_subscription(call.from_user.id, cat_id)
-    await call.answer("Obunadan chiqdingiz")
-    try:
-        await call.message.edit_reply_markup(reply_markup=subscribe_ikb(call.from_user.id))
-    except Exception:
-        pass
-
-
-# ============================================================
-# REZYUME JOYLASH
-# ============================================================
-@router.message(F.text == "📝 Rezyume joylash")
-async def resume_start(message: Message, state: FSMContext):
-    await state.set_state(AddResume.full_name)
-    await message.answer("👤 To'liq ismingizni kiriting:", reply_markup=cancel_kb())
-
-
-@router.message(AddResume.full_name)
-async def resume_full_name(message: Message, state: FSMContext):
-    await state.update_data(full_name=message.text.strip())
-    await state.set_state(AddResume.phone)
-    await message.answer("☎️ Telefon raqamingizni kiriting (masalan: +998901234567):")
-
-
-@router.message(AddResume.phone)
-async def resume_phone(message: Message, state: FSMContext):
-    await state.update_data(phone=message.text.strip())
-    await state.set_state(AddResume.position)
-    await message.answer("💼 Qaysi lavozim/soha bo'yicha ish qidiryapsiz?")
-
-
-@router.message(AddResume.position)
-async def resume_position(message: Message, state: FSMContext):
-    await state.update_data(position=message.text.strip())
-    await state.set_state(AddResume.experience)
-    await message.answer("📆 Ish tajribangiz haqida qisqacha yozing (yo'q bo'lsa \"yo'q\" deb yozing):")
-
-
-@router.message(AddResume.experience)
-async def resume_experience(message: Message, state: FSMContext):
-    await state.update_data(experience=message.text.strip())
-    await state.set_state(AddResume.description)
-    await message.answer("📝 O'zingiz haqingizda qo'shimcha ma'lumot yozing (ko'nikmalar va h.k.):")
-
-
-@router.message(AddResume.description)
-async def resume_description(message: Message, state: FSMContext):
-    data = await state.get_data()
-    add_resume(
-        message.from_user.id, data["full_name"], data["phone"],
-        data["position"], data["experience"], message.text.strip(),
-    )
-    await state.clear()
-    await message.answer(
-        "✅ Rezyumeningiz muvaffaqiyatli saqlandi! Ish beruvchilar siz bilan bog'lanishlari mumkin.",
-        reply_markup=main_menu_kb(message.from_user.id),
-    )
-
-
-# ============================================================
-# FOYDALANUVCHI TOMONIDAN E'LON JOYLASHTIRISH (moderatsiya bilan)
-# ============================================================
-@router.message(F.text == "📤 E'lon joylashtirish")
-async def submit_job_start(message: Message, state: FSMContext):
-    await state.set_state(SubmitJob.category)
-    await message.answer(
-        "📤 Ish e'loni joylashtirish.\nAvval kategoriyani tanlang:",
-        reply_markup=categories_ikb("subcat"),
-    )
-
-
-@router.callback_query(SubmitJob.category, F.data.startswith("subcat:"))
-async def submit_job_category(call: CallbackQuery, state: FSMContext):
-    cat_id = int(call.data.split(":")[1])
-    if cat_id == 0:
-        await call.answer("Iltimos, aniq kategoriya tanlang.", show_alert=True)
         return
-    await state.update_data(category_id=cat_id)
-    await state.set_state(SubmitJob.title)
-    await call.message.answer("📌 Ish nomini kiriting (masalan: Sotuvchi kerak):", reply_markup=cancel_kb())
-    await call.answer()
+        
+    text = "⭐️ <b>Siz saqlab qo'ygan biznes g'oyalaringiz:</b>\n\n"
+    buttons = []
+    for key in favs:
+        idea = BUSINESS_IDEAS.get(key)
+        if idea:
+            text += f"▪️ <b>{idea['title']}</b> (sarmoya: {idea['capital']})\n"
+            buttons.append([InlineKeyboardButton(text=idea['title'], callback_data=f"idea:{key}")])
+            
+    await message.answer(text + "\nBatafsil ma'lumot olish uchun quyidagilardan birini bosing:", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
 
-
-@router.message(SubmitJob.title)
-async def submit_job_title(message: Message, state: FSMContext):
-    await state.update_data(title=message.text.strip())
-    await state.set_state(SubmitJob.description)
-    await message.answer("📝 Ish tavsifini kiriting (talablar, vazifalar va h.k.):")
-
-
-@router.message(SubmitJob.description)
-async def submit_job_description(message: Message, state: FSMContext):
-    await state.update_data(description=message.text.strip())
-    await state.set_state(SubmitJob.employment_type)
-    await message.answer("⏰ Ish turini tanlang:", reply_markup=employment_type_ikb("submit"))
-
-
-@router.callback_query(SubmitJob.employment_type, F.data.startswith("et:submit:"))
-async def submit_job_type(call: CallbackQuery, state: FSMContext):
-    etype = call.data.split(":", 2)[2]
-    await state.update_data(employment_type=etype)
-    await state.set_state(SubmitJob.salary_min)
-    await call.message.answer("💰 Minimal maoshni kiriting (so'mda, raqam bilan, masalan: 3000000):", reply_markup=cancel_kb())
-    await call.answer()
-
-
-@router.message(SubmitJob.salary_min)
-async def submit_job_salary_min(message: Message, state: FSMContext):
-    val = "".join(ch for ch in message.text if ch.isdigit())
-    await state.update_data(salary_min=int(val) if val else 0)
-    await state.set_state(SubmitJob.salary_max)
-    await message.answer("💰 Maksimal maoshni kiriting (bilmasangiz, xuddi shu raqamni yozing):")
-
-
-@router.message(SubmitJob.salary_max)
-async def submit_job_salary_max(message: Message, state: FSMContext):
-    val = "".join(ch for ch in message.text if ch.isdigit())
-    await state.update_data(salary_max=int(val) if val else 0)
-    await state.set_state(SubmitJob.district)
-    await message.answer("📍 Tuman/manzilni kiriting (masalan: Guliston, Mustaqillik ko'chasi):")
-
-
-@router.message(SubmitJob.district)
-async def submit_job_district(message: Message, state: FSMContext):
-    await state.update_data(district=message.text.strip())
-    await state.set_state(SubmitJob.phone)
-    await message.answer("☎️ Bog'lanish uchun telefon raqamini kiriting:")
-
-
-@router.message(SubmitJob.phone)
-async def submit_job_phone(message: Message, state: FSMContext):
-    await state.update_data(phone=message.text.strip())
-    await state.set_state(SubmitJob.contact_name)
-    await message.answer("👤 Bog'lanish uchun mas'ul shaxs ismini kiriting:")
-
-
-@router.message(SubmitJob.contact_name)
-async def submit_job_contact_name(message: Message, state: FSMContext, bot: Bot):
-    data = await state.get_data()
-    job_id = add_job(
-        data["category_id"], data["title"], data["description"], data["employment_type"],
-        data["salary_min"], data["salary_max"], data["district"], data["phone"],
-        message.text.strip(), status="pending", posted_by=message.from_user.id,
-    )
+# ============================================================
+# INTERACTIVE BUSINESS PLAN CREATOR MODULE (FSM)
+# ============================================================
+@router.message(F.text == "📝 Biznes-Reja Tuzuvchi")
+async def start_business_plan(message: Message, state: FSMContext):
     await state.clear()
     await message.answer(
-        "✅ E'loningiz qabul qilindi! Admin tomonidan tekshirilgach, e'lonlar ro'yxatida chiqadi.",
-        reply_markup=main_menu_kb(message.from_user.id),
+        "📝 <b>Biznes-Reja yaratish ustasiga xush kelibsiz!</b>\n\n"
+        "Men sizga savollar berish orqali biznesingizning ilk rejasini shakllantirishga yordam beraman. "
+        "Yaratilgan reja ma'lumotlar bazasida saqlanadi va uni istalgan vaqtda <b>Profil</b> bo'limidan yuklab olishingiz mumkin.\n\n"
+        "Boshlash uchun biznesingizga nom bering yoki g'oyaning nomini yozing (Masalan: <i>Zarina Biser zargarlik buyumlari</i> yoki <i>Uy shirinliklari</i>):",
+        reply_markup=get_cancel_kb()
     )
-    for admin_id in ADMIN_IDS:
-        try:
-            job = get_job(job_id)
-            cat = get_category(data["category_id"])
-            await bot.send_message(
-                admin_id,
-                "🆕 Yangi e'lon tasdiqlash uchun yuborildi!\n\n" + format_job(job, cat["name"] if cat else "—"),
-                reply_markup=InlineKeyboardMarkup(
-                    inline_keyboard=[
-                        [
-                            InlineKeyboardButton(text="✅ Tasdiqlash", callback_data=f"ap:{job_id}"),
-                            InlineKeyboardButton(text="❌ Rad etish", callback_data=f"rj:{job_id}"),
-                        ]
-                    ]
-                ),
-            )
-        except Exception as e:
-            logger.warning(f"Adminga xabar yuborilmadi: {e}")
+    await state.set_state(PlanFSM.idea_name)
 
+@router.message(PlanFSM.idea_name)
+async def plan_idea_name(message: Message, state: FSMContext):
+    if message.text == "❌ Bekor qilish":
+        await cancel_handler(message, state)
+        return
+        
+    await state.update_data(idea_name=message.text.strip())
+    await message.answer(
+        "💰 Juda yaxshi! Endi esa ushbu biznesni boshlash uchun qancha sarmoya (boshlang'ich kapital) "
+        "kerak deb hisoblaysiz? (Masalan: <i>1,500,000 so'm</i> yoki <i>500 USD</i>):",
+        reply_markup=get_cancel_kb()
+    )
+    await state.set_state(PlanFSM.capital)
+
+@router.message(PlanFSM.capital)
+async def plan_capital(message: Message, state: FSMContext):
+    if message.text == "❌ Bekor qilish":
+        await cancel_handler(message, state)
+        return
+        
+    await state.update_data(capital=message.text.strip())
+    await message.answer(
+        "🎯 Mahsulotingiz yoki xizmatlaringizni asosan kimlarga sotasiz (Maqsadli auditoriyangiz kim)?\n"
+        "(Masalan: <i>Mahallamizdagi ayollar va qizlar</i> yoki <i>O'smirlar, yosh yigitlar</i> yoki <i>Kichik kafelar</i>):",
+        reply_markup=get_cancel_kb()
+    )
+    await state.set_state(PlanFSM.target_audience)
+
+@router.message(PlanFSM.target_audience)
+async def plan_target(message: Message, state: FSMContext):
+    if message.text == "❌ Bekor qilish":
+        await cancel_handler(message, state)
+        return
+        
+    await state.update_data(target_audience=message.text.strip())
+    await message.answer(
+        "📣 Mijozlarni asosan qaysi kanallar orqali jalb qilishni rejalashtiryapsiz (Marketing)?\n"
+        "(Masalan: <i>Instagram va Telegram kanallar</i>, <i>Tanish-bilishlar (og'izdan-og'izga)</i> yoki <i>Mahallada varaqalar tarqatish</i>):",
+        reply_markup=get_cancel_kb()
+    )
+    await state.set_state(PlanFSM.marketing)
+
+@router.message(PlanFSM.marketing)
+async def plan_marketing(message: Message, state: FSMContext):
+    if message.text == "❌ Bekor qilish":
+        await cancel_handler(message, state)
+        return
+        
+    user_data = await state.get_data()
+    marketing = message.text.strip()
+    
+    idea_name = user_data['idea_name']
+    capital = user_data['capital']
+    target_audience = user_data['target_audience']
+    
+    # Ma'lumotlarni bazaga saqlash
+    save_business_plan(message.from_user.id, idea_name, capital, target_audience, marketing)
+    await state.clear()
+    
+    plan_text = (
+        "🎉 <b>Tabriklayman! Sizning ilk biznes-rejangiz muvaffaqiyatli tuzildi!</b>\n\n"
+        f"📌 <b>Biznes nomi:</b> {idea_name}\n"
+        f"💰 <b>Boshlang'ich sarmoya:</b> {capital}\n"
+        f"🎯 <b>Maqsadli mijozlar:</b> {target_audience}\n"
+        f"📣 <b>Marketing kanali:</b> {marketing}\n\n"
+        "💡 <i>Ushbu reja kelajakda biznesingiz asosi bo'lib xizmat qiladi. Uni istalgan paytda '📊 Profil & Statistika' bo'limidan yuklab olishingiz mumkin.</i>"
+    )
+    await message.answer(plan_text, reply_markup=get_main_menu(message.from_user.id))
 
 # ============================================================
-# ADMIN PANEL
+# FINANCIAL CALCULATOR MODULE (FSM)
 # ============================================================
-@router.message(Command("admin"))
+@router.message(F.text == "🧮 Moliyaviy Kalkulyator")
+async def start_calculator(message: Message, state: FSMContext):
+    await state.clear()
+    await message.answer(
+        "🧮 <b>Biznesingizning moliyaviy hisob-kitob kalkulyatoriga xush kelibsiz!</b>\n\n"
+        "Ushbu kalkulyator yordamida siz biznesingizning oylik sof foydasi va sarmoyangizni "
+        "qanchalik tez oqlashini hisoblashingiz mumkin. Barcha qiymatlarni faqat <b>raqamlarda (so'mda)</b> kiriting.\n\n"
+        "1. <b>Boshlang'ich xarajatlar:</b> Biznesni yo'lga qo'yish uchun barcha bir martalik xarajatlar (uskunalar, dastgohlar, ta'mirlash, logotip va h.k.) miqdorini yozing:",
+        reply_markup=get_cancel_kb()
+    )
+    await state.set_state(CalcFSM.initial)
+
+@router.callback_query(F.data.startswith("calc_idea:"))
+async def start_calculator_for_idea(call: CallbackQuery, state: FSMContext):
+    await state.clear()
+    idea_key = call.data.split(":")[1]
+    idea = BUSINESS_IDEAS.get(idea_key)
+    
+    await call.message.answer(
+        f"🧮 <b>'{idea['title']}' bo'yicha moliyaviy hisob-kitob boshlandi.</b>\n\n"
+        "1. <b>Boshlang'ich xarajatlar:</b> Ushbu biznesni boshlash uchun o'zingiz kiritmoqchi bo'lgan sarmoya miqdorini yozing (faqat raqamlar bilan, so'mda. Masalan: 1500000):",
+        reply_markup=get_cancel_kb()
+    )
+    await state.set_state(CalcFSM.initial)
+    await call.answer()
+
+@router.message(CalcFSM.initial)
+async def calc_initial(message: Message, state: FSMContext):
+    if message.text == "❌ Bekor qilish":
+        await cancel_handler(message, state)
+        return
+        
+    val = message.text.replace(" ", "").replace(",", "").replace("'", "")
+    if not val.isdigit():
+        await message.answer("Iltimos, faqat raqam ko'rinishida kiriting (Masalan: 2000000):")
+        return
+        
+    await state.update_data(initial=float(val))
+    await message.answer(
+        "💸 Ajoyib. 2. <b>Oylik doimiy xarajatlar:</b> Biznes ishlashi davomida har oy chiqadigan xarajatlar jami (ijara to'lovi, kommunal xizmatlar, oylik xomashyo narxi, reklama va boshqa mayda xarajatlar) qancha bo'ladi? (Raqamda, so'mda):",
+        reply_markup=get_cancel_kb()
+    )
+    await state.set_state(CalcFSM.monthly)
+
+@router.message(CalcFSM.monthly)
+async def calc_monthly(message: Message, state: FSMContext):
+    if message.text == "❌ Bekor qilish":
+        await cancel_handler(message, state)
+        return
+        
+    val = message.text.replace(" ", "").replace(",", "").replace("'", "")
+    if not val.isdigit():
+        await message.answer("Iltimos, faqat raqam ko'rinishida kiriting (Masalan: 800000):")
+        return
+        
+    await state.update_data(monthly=float(val))
+    await message.answer(
+        "🏷 3. <b>Bitta mahsulot/xizmat sotish narxi:</b> Mijozga mahsulot yoki xizmatni o'rtacha necha puldan sotmoqchisiz? (Raqamda, so'mda):",
+        reply_markup=get_cancel_kb()
+    )
+    await state.set_state(CalcFSM.price)
+
+@router.message(CalcFSM.price)
+async def calc_price(message: Message, state: FSMContext):
+    if message.text == "❌ Bekor qilish":
+        await cancel_handler(message, state)
+        return
+        
+    val = message.text.replace(" ", "").replace(",", "").replace("'", "")
+    if not val.isdigit():
+        await message.answer("Iltimos, faqat raqam ko'rinishida kiriting (Masalan: 120000):")
+        return
+        
+    await state.update_data(price=float(val))
+    await message.answer(
+        "📦 4. <b>Oylik sotuv hajmi (taxminiy):</b> Bir oyda o'rtacha nechta mahsulot sota olasiz yoki nechta mijozga xizmat ko'rsata olasiz deb o'ylaysiz? (Raqamda):",
+        reply_markup=get_cancel_kb()
+    )
+    await state.set_state(CalcFSM.volume)
+
+@router.message(CalcFSM.volume)
+async def calc_volume(message: Message, state: FSMContext):
+    if message.text == "❌ Bekor qilish":
+        await cancel_handler(message, state)
+        return
+        
+    val = message.text.replace(" ", "").replace(",", "").replace("'", "")
+    if not val.isdigit():
+        await message.answer("Iltimos, faqat raqam ko'rinishida kiriting (Masalan: 30):")
+        return
+        
+    volume = float(val)
+    user_data = await state.get_data()
+    
+    initial = user_data['initial']
+    monthly = user_data['monthly']
+    price = user_data['price']
+    
+    # Moliyaviy formulalar
+    monthly_revenue = price * volume # Jami oylik tushum
+    net_profit = monthly_revenue - monthly # Sof oylik foyda
+    
+    if net_profit <= 0:
+        payback_months = 999 # Oqlamaydi
+    else:
+        payback_months = initial / net_profit
+        
+    # Natijani bazaga saqlash
+    save_calc_result(message.from_user.id, initial, monthly, price, volume, net_profit, payback_months)
+    await state.clear()
+    
+    # Natijani chiroyli formatlash
+    initial_f = f"{initial:,.0f}".replace(",", " ")
+    monthly_f = f"{monthly:,.0f}".replace(",", " ")
+    price_f = f"{price:,.0f}".replace(",", " ")
+    revenue_f = f"{monthly_revenue:,.0f}".replace(",", " ")
+    profit_f = f"{net_profit:,.0f}".replace(",", " ")
+    
+    calc_text = (
+        "📊 <b>MOLIYAVIY HISOB-KITOB NATIJALARI:</b>\n\n"
+        f"💰 <b>Boshlang'ich sarmoya:</b> {initial_f} so'm\n"
+        f"💸 <b>Oylik doimiy xarajatlar:</b> {monthly_f} so'm\n"
+        f"🏷 <b>Bitta mahsulot narxi:</b> {price_f} so'm\n"
+        f"📦 <b>Oylik sotuv rejasi:</b> {int(volume)} dona\n"
+        "-------------------------------------\n"
+        f"📈 <b>Jami oylik tushum:</b> {revenue_f} so'm\n"
+        f"💵 <b>Oylik sof foyda:</b> <b>{profit_f} so'm</b>\n"
+    )
+    
+    if net_profit <= 0:
+        calc_text += (
+            "\n⚠️ <b>Diqqat!</b> Oylik xarajatlaringiz oylik tushumdan ko'p yoki teng. "
+            "Ushbu hisobda biznes zarar ko'radi yoki sarmoyani oqlamaydi. "
+            "Mahsulot narxini oshirishni yoki oylik xarajatlarni kamaytirishni tavsiya qilaman! 📉"
+        )
+    else:
+        if payback_months < 1:
+            payback_text = "1 oydan kamroq vaqt ichida!"
+        else:
+            payback_text = f"{payback_months:.1f} oyda"
+            
+        calc_text += (
+            f"⏳ <b>Sarmoyaning o'zini oqlash muddati:</b> <b>{payback_text}</b>\n\n"
+            "👏 <i>Ajoyib natija! Agar harakatlarni to'g'ri rejalashtirsangiz, biznesingiz tez fursatda foydaga kiradi.</i>"
+        )
+        
+    await message.answer(calc_text, reply_markup=get_main_menu(message.from_user.id))
+
+# ============================================================
+# LEGAL GUIDE AND MARKETING SECTIONS
+# ============================================================
+@router.message(F.text == "📚 Yo'riqnoma (Soliqlar)")
+async def show_legal_guide(message: Message):
+    guide_text = (
+        "📚 <b>O'zbekistonda biznesni qonuniy ro'yxatdan o'tkazish (Yo'riqnoma)</b>\n\n"
+        "Agar siz kichik miqyosda biznes boshlayotgan bo'lsangiz (masalan: biser tikish, pishiriqlar, "
+        "repetitorlik, tikuvchilik, dizayn va h.k.), davlat sizga va'da qilinganidek katta imtiyozlar bergan! 🇺🇿\n\n"
+        "💡 <b>1. O'zini o'zi band qilgan shaxs (Self-employed) bo'ling:</b>\n"
+        "Bu - uy sharoitida ishlaydiganlar uchun eng mukammal variantdir.\n"
+        "• <b>Soliq miqdori:</b> 0% (Daromad solig'idan butunlay ozod qilinasiz).\n"
+        "• <b>Pensiya staji uchun:</b> Yiliga BHMning 1 barobari (hozirda ~375,000 so'm) ixtiyoriy ravishda to'lanadi va sizga to'liq ish staji yoziladi.\n"
+        "• <b>Ro'yxatdan o'tish:</b> Soliq ilovasi (Soliq.uz) orqali yoki Davlat xizmatlari markaziga bormasdan telefon orqali 5 daqiqada ro'yxatdan o'tasiz.\n\n"
+        "🏢 <b>2. YTT (Yakka tartibdagi tadbirkor):</b>\n"
+        "Agar siz do'kon ochmoqchi bo'lsangiz, xodimlarni rasmiy ishga olmoqchi bo'lsangiz:\n"
+        "• YTT sifatida davlat xizmatlari markazi yoki my.gov.uz orqali ro'yxatdan o'tasiz.\n"
+        "• Oylik qat'iy belgilangan soliq yoki aylanmadan 4% soliq to'laysiz.\n\n"
+        "⚙️ <b>Tavsiya:</b> Ishni birinchi navbatda <b>'O'zini o'zi band qilgan shaxs'</b> sifatida boshlang. Biznesingiz kengayib, aylanmasi yiliga 100 mln so'mdan oshganda, uni YTT yoki MChJga o'tkazishingiz mumkin."
+    )
+    await message.answer(guide_text)
+
+@router.message(F.text == "📣 Marketing Sirlari")
+async def show_marketing_secrets(message: Message):
+    marketing_text = (
+        "📣 <b>O'zbekiston sharoitida mijoz topish sirlari (SMM va Offline)</b>\n\n"
+        "Qanchalik yaxshi mahsulot ishlab chiqarmang, agar uni sota olmasangiz, biznes rivojlanmaydi. "
+        "Mana sizga mijoz jalb qilishning 10 yillik tajribadan kelib chiqqan eng samarali usullari: 👇\n\n"
+        "🎯 <b>1. Reels va TikTok - Mutlaqo bepul reklama:</b>\n"
+        "Mahsulot tayyorlanishi, biser tikish jarayoni, tort bezalishi yoki dizayn sirlarini videoga oling va har kuni Reels / TikTok'ga yuklang. "
+        "Algoritmlar videongizni minglab odamlarga bepul ko'rsatadi va buyurtmalar kela boshlaydi.\n\n"
+        "🤝 <b>2. Mahalliy hamkorlik (Kollaboratsiya):</b>\n"
+        "Agar shirinlik pishirsangiz, yaqin atrofdagi kichik kafelarga bepul namunalar olib boring. "
+        "Agar biser yoki sham tayyorlasangiz, sovg'alar do'konlariga tovaringizni sotilganidan keyin pulini berish sharti bilan (realizatsiya) topshiring.\n\n"
+        "📱 <b>3. Telegram guruhlar kuchi:</b>\n"
+        "Mahallangiz, tumaningiz va shahringiz guruhlarida (masalan: 'Chilonzor e'lonlari') o'z xizmatlaringiz yoki mahsulotlaringizni reklama qiling. "
+        "Bu ayniqsa mahsulot yetkazib berish (dostavka) va uy tozalash xizmatlari uchun va'da qilinganidek yaxshi ishlaydi.\n\n"
+        "🎁 <b>4. 'Birinchi buyurtmaga chegirma' yoki Sovg'a:</b>\n"
+        "Birinchi marta sotib olgan mijozga keyingi safar uchun 15% kupon bering. Yoki atir sotib olganga tekin flakon/sovg'a qo'shib bering. "
+        "Bu ularni sodiq mijozga aylantiradi."
+    )
+    await message.answer(marketing_text)
+
+# ============================================================
+# USER PROFILE & STATISTICS MODULE
+# ============================================================
+@router.message(F.text == "📊 Profil & Statistika")
+async def show_profile(message: Message):
+    user = get_user(message.from_user.id)
+    plans = get_user_plans(message.from_user.id)
+    
+    # Oxirgi moliyaviy hisob-kitobni olish
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT * FROM calc_history WHERE telegram_id=? ORDER BY created_at DESC LIMIT 1",
+            (message.from_user.id,)
+        )
+        last_calc = cur.fetchone()
+        
+    profile_text = (
+        "📊 <b>Sizning shaxsiy profilingiz:</b>\n\n"
+        f"👤 <b>Ism:</b> {user['full_name']}\n"
+        f"📱 <b>Telefon:</b> {user['phone'] or 'Kiritilmagan'}\n"
+        f"📅 <b>Ro'yxatdan o'tgan sana:</b> {user['created_at']}\n"
+        "-------------------------------------\n"
+        f"📝 <b>Yaratilgan biznes-rejalar soni:</b> {len(plans)} ta\n"
+    )
+    
+    if last_calc:
+        profit_f = f"{last_calc['net_profit']:,.0f}".replace(",", " ")
+        profile_text += (
+            f"🧮 <b>Oxirgi moliyaviy hisobingiz:</b>\n"
+            f"  • Sarmoya: {f'{last_calc[2]:,.0f}'.replace(',', ' ')} so'm\n"
+            f"  • Kutilayotgan oylik sof foyda: {profit_f} so'm\n"
+        )
+        
+    if plans:
+        profile_text += "\n📝 <b>Sizning biznes-rejalaringiz:</b>\n"
+        for i, plan in enumerate(plans[:5], 1):
+            profile_text += f"{i}. <b>{plan['idea_name']}</b> ({plan['created_at']})\n"
+            
+        # Inline tugmalar yaratilgan biznes rejalarni batafsil ko'rish uchun
+        buttons = []
+        for plan in plans[:5]:
+            buttons.append([InlineKeyboardButton(text=f"👁 {plan['idea_name']}", callback_data=f"view_plan:{plan['id']}")])
+        await message.answer(profile_text, reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+    else:
+        profile_text += "\n💡 <i>Sizda hali yaratilgan biznes-rejalar yo'q. '📝 Biznes-Reja Tuzuvchi' menyusi orqali ilk rejangizni tuzing!</i>"
+        await message.answer(profile_text)
+
+@router.callback_query(F.data.startswith("view_plan:"))
+async def view_plan_detail(call: CallbackQuery):
+    plan_id = int(call.data.split(":")[1])
+    
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM business_plans WHERE id=?", (plan_id,))
+        plan = cur.fetchone()
+        
+    if not plan:
+        await call.answer("Kechirasiz, biznes-reja topilmadi.")
+        return
+        
+    plan_text = (
+        f"📝 <b>Biznes-Reja: {plan['idea_name']}</b>\n\n"
+        f"📅 <b>Yaratilgan sana:</b> {plan['created_at']}\n"
+        f"💰 <b>Boshlang'ich sarmoya:</b> {plan['capital']}\n"
+        f"🎯 <b>Maqsadli auditoriya (Mijozlar):</b>\n{plan['target_audience']}\n\n"
+        f"📣 <b>Marketing / Reklama kanallari:</b>\n{plan['marketing_channel']}\n"
+    )
+    
+    # O'chirish tugmasini qo'shish
+    buttons = [
+        [InlineKeyboardButton(text="🗑 O'chirish", callback_data=f"delete_plan:{plan_id}")],
+        [InlineKeyboardButton(text="🔙 Yopish", callback_data="close_plan_view")]
+    ]
+    
+    await call.message.answer(plan_text, reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+    await call.answer()
+
+@router.callback_query(F.data.startswith("delete_plan:"))
+async def delete_plan(call: CallbackQuery):
+    plan_id = int(call.data.split(":")[1])
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM business_plans WHERE id=?", (plan_id,))
+        conn.commit()
+    await call.message.delete()
+    await call.answer("Biznes-reja muvaffaqiyatli o'chirildi! 🗑")
+
+@router.callback_query(F.data == "close_plan_view")
+async def close_plan_view(call: CallbackQuery):
+    await call.message.delete()
+    await call.answer()
+
+# ============================================================
+# BOT MAIN INITS & ADMIN PANEL
+# ============================================================
 @router.message(F.text == "🛠 Admin panel")
 async def admin_panel(message: Message):
-    if not is_admin(message.from_user.id):
-        await message.answer("⛔️ Sizda admin huquqi yo'q.")
+    # Faqat .env da yozilgan adminlar kira oladi
+    if message.from_user.id not in ADMIN_IDS:
         return
-    await message.answer("🛠 <b>Admin panel</b>", reply_markup=admin_menu_kb())
-
-
-@router.callback_query(F.data == "a_stats")
-async def admin_stats(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    s = get_stats()
-    top_cats = "\n".join(f"  • {c['name']}: {c['c']} ta" for c in s["top_categories"]) or "  —"
-    text = (
-        "📊 <b>Statistika</b>\n\n"
-        f"👥 Foydalanuvchilar: {s['users']}\n"
-        f"✅ Faol e'lonlar: {s['jobs_approved']}\n"
-        f"⏳ Tasdiq kutayotgan: {s['jobs_pending']}\n"
-        f"📄 Rezyumelar: {s['resumes']}\n"
-        f"⚠️ Shikoyatlar: {s['reports']}\n\n"
-        f"🏆 Top kategoriyalar:\n{top_cats}"
+        
+    stats = get_db_stats()
+    admin_text = (
+        "🛠 <b>Biznes Boshlash Maslahatchisi Boti - Admin Panel</b>\n\n"
+        f"👥 <b>Foydalanuvchilar soni:</b> {stats['users']} ta\n"
+        f"📝 <b>Yozilgan jami biznes rejalar:</b> {stats['plans']} ta\n"
+        f"🧮 <b>Moliyaviy hisob-kitoblar soni:</b> {stats['calcs']} ta\n"
     )
-    await call.message.answer(text)
-    await call.answer()
+    await message.answer(admin_text)
 
-
-@router.callback_query(F.data == "a_pending")
-async def admin_pending(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    jobs = get_pending_jobs()
-    if not jobs:
-        await call.message.answer("✅ Tasdiqlanishi kerak bo'lgan e'lonlar yo'q.")
-        await call.answer()
-        return
-    for job in jobs:
-        cat = get_category(job["category_id"])
-        kb = InlineKeyboardMarkup(
-            inline_keyboard=[[
-                InlineKeyboardButton(text="✅ Tasdiqlash", callback_data=f"ap:{job['id']}"),
-                InlineKeyboardButton(text="❌ Rad etish", callback_data=f"rj:{job['id']}"),
-            ]]
-        )
-        await call.message.answer(format_job(job, cat["name"] if cat else "—"), reply_markup=kb)
-    await call.answer()
-
-
-@router.callback_query(F.data.startswith("ap:"))
-async def admin_approve(call: CallbackQuery, bot: Bot):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    job_id = int(call.data.split(":")[1])
-    update_job_status(job_id, "approved")
-    job = get_job(job_id)
-    await call.answer("✅ Tasdiqlandi")
-    await call.message.answer(f"✅ E'lon tasdiqlandi: {job['title']}")
-    await notify_subscribers(bot, job["category_id"], job_id)
-    if job["posted_by"]:
-        try:
-            await bot.send_message(job["posted_by"], f"✅ Sizning e'loningiz tasdiqlandi va chop etildi:\n\n{job['title']}")
-        except Exception:
-            pass
-
-
-@router.callback_query(F.data.startswith("rj:"))
-async def admin_reject(call: CallbackQuery, bot: Bot):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    job_id = int(call.data.split(":")[1])
-    job = get_job(job_id)
-    update_job_status(job_id, "rejected")
-    await call.answer("❌ Rad etildi")
-    await call.message.answer(f"❌ E'lon rad etildi: {job['title']}")
-    if job["posted_by"]:
-        try:
-            await bot.send_message(job["posted_by"], f"❌ Sizning \"{job['title']}\" e'loningiz rad etildi.")
-        except Exception:
-            pass
-
-
-@router.callback_query(F.data == "a_addjob")
-async def admin_add_job_start(call: CallbackQuery, state: FSMContext):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    await state.set_state(AddJob.category)
-    await call.message.answer("Kategoriyani tanlang:", reply_markup=categories_ikb("acat"))
-    await call.answer()
-
-
-@router.callback_query(AddJob.category, F.data.startswith("acat:"))
-async def admin_add_job_cat(call: CallbackQuery, state: FSMContext):
-    cat_id = int(call.data.split(":")[1])
-    if cat_id == 0:
-        await call.answer("Aniq kategoriya tanlang.", show_alert=True)
-        return
-    await state.update_data(category_id=cat_id)
-    await state.set_state(AddJob.title)
-    await call.message.answer("📌 Ish nomini kiriting:", reply_markup=cancel_kb())
-    await call.answer()
-
-
-@router.message(AddJob.title)
-async def admin_add_job_title(message: Message, state: FSMContext):
-    await state.update_data(title=message.text.strip())
-    await state.set_state(AddJob.description)
-    await message.answer("📝 Tavsifni kiriting:")
-
-
-@router.message(AddJob.description)
-async def admin_add_job_desc(message: Message, state: FSMContext):
-    await state.update_data(description=message.text.strip())
-    await state.set_state(AddJob.employment_type)
-    await message.answer("⏰ Ish turini tanlang:", reply_markup=employment_type_ikb("admin"))
-
-
-@router.callback_query(AddJob.employment_type, F.data.startswith("et:admin:"))
-async def admin_add_job_type(call: CallbackQuery, state: FSMContext):
-    etype = call.data.split(":", 2)[2]
-    await state.update_data(employment_type=etype)
-    await state.set_state(AddJob.salary_min)
-    await call.message.answer("💰 Minimal maosh (so'm):", reply_markup=cancel_kb())
-    await call.answer()
-
-
-@router.message(AddJob.salary_min)
-async def admin_add_job_smin(message: Message, state: FSMContext):
-    val = "".join(ch for ch in message.text if ch.isdigit())
-    await state.update_data(salary_min=int(val) if val else 0)
-    await state.set_state(AddJob.salary_max)
-    await message.answer("💰 Maksimal maosh (so'm):")
-
-
-@router.message(AddJob.salary_max)
-async def admin_add_job_smax(message: Message, state: FSMContext):
-    val = "".join(ch for ch in message.text if ch.isdigit())
-    await state.update_data(salary_max=int(val) if val else 0)
-    await state.set_state(AddJob.district)
-    await message.answer("📍 Tuman/manzil:")
-
-
-@router.message(AddJob.district)
-async def admin_add_job_district(message: Message, state: FSMContext):
-    await state.update_data(district=message.text.strip())
-    await state.set_state(AddJob.phone)
-    await message.answer("☎️ Aloqa telefon raqami:")
-
-
-@router.message(AddJob.phone)
-async def admin_add_job_phone(message: Message, state: FSMContext):
-    await state.update_data(phone=message.text.strip())
-    await state.set_state(AddJob.contact_name)
-    await message.answer("👤 Mas'ul shaxs ismi:")
-
-
-@router.message(AddJob.contact_name)
-async def admin_add_job_contact(message: Message, state: FSMContext, bot: Bot):
-    data = await state.get_data()
-    job_id = add_job(
-        data["category_id"], data["title"], data["description"], data["employment_type"],
-        data["salary_min"], data["salary_max"], data["district"], data["phone"],
-        message.text.strip(), status="approved", posted_by=message.from_user.id,
-    )
-    await state.clear()
-    await message.answer("✅ Ish e'loni muvaffaqiyatli qo'shildi!", reply_markup=main_menu_kb(message.from_user.id))
-    await notify_subscribers(bot, data["category_id"], job_id)
-
-
-@router.callback_query(F.data == "a_categories")
-async def admin_categories(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    cats = get_categories()
-    rows = [[InlineKeyboardButton(text=f"🗑 {c['name']}", callback_data=f"delcat:{c['id']}")] for c in cats]
-    rows.append([InlineKeyboardButton(text="➕ Yangi kategoriya qo'shish", callback_data="addcat")])
-    await call.message.answer("🗂 Kategoriyalar (o'chirish uchun bosing):", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
-    await call.answer()
-
-
-@router.callback_query(F.data == "addcat")
-async def admin_addcat_start(call: CallbackQuery, state: FSMContext):
-    await state.set_state(AddCategory.name)
-    await call.message.answer("Yangi kategoriya nomini kiriting:", reply_markup=cancel_kb())
-    await call.answer()
-
-
-@router.message(AddCategory.name)
-async def admin_addcat_finish(message: Message, state: FSMContext):
-    ok = add_category(message.text.strip())
-    await state.clear()
-    if ok:
-        await message.answer("✅ Kategoriya qo'shildi.", reply_markup=main_menu_kb(message.from_user.id))
-    else:
-        await message.answer("⚠️ Bu kategoriya allaqachon mavjud.", reply_markup=main_menu_kb(message.from_user.id))
-
-
-@router.callback_query(F.data.startswith("delcat:"))
-async def admin_delcat(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    cat_id = int(call.data.split(":")[1])
-    delete_category(cat_id)
-    await call.answer("🗑 O'chirildi (unga tegishli barcha e'lonlar bilan birga).")
-    try:
-        await call.message.delete()
-    except Exception:
-        pass
-
-
-@router.callback_query(F.data.startswith("a_managejobs:"))
-async def admin_manage_jobs(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    offset = int(call.data.split(":")[1])
-    total = count_jobs(None, "approved")
-    if total == 0:
-        await call.message.answer("Faol e'lonlar yo'q.")
-        await call.answer()
-        return
-    job = get_job_by_offset(None, offset, "approved")
-    cat = get_category(job["category_id"])
-    nav = []
-    if offset > 0:
-        nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"a_managejobs:{offset-1}"))
-    if offset < total - 1:
-        nav.append(InlineKeyboardButton(text="➡️", callback_data=f"a_managejobs:{offset+1}"))
-    kb_rows = []
-    if nav:
-        kb_rows.append(nav)
-    kb_rows.append([InlineKeyboardButton(text="✏️ Tahrirlash", callback_data=f"a_edit:{job['id']}")])
-    kb_rows.append([InlineKeyboardButton(text="🗑 O'chirish", callback_data=f"a_del:{job['id']}")])
-    text = f"📋 Ish boshqaruvi ({offset+1}/{total})\n\n" + format_job(job, cat["name"] if cat else "—")
-    try:
-        await call.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows))
-    except Exception:
-        pass
-    await call.answer()
-
-
-@router.callback_query(F.data.startswith("a_del:"))
-async def admin_delete_job(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    job_id = int(call.data.split(":")[1])
-    delete_job(job_id)
-    await call.answer("🗑 O'chirildi")
-    await call.message.answer("✅ E'lon o'chirildi.")
-
-
-EDIT_FIELDS = {
-    "title": "Ish nomi", "description": "Tavsif", "employment_type": "Ish turi",
-    "salary_min": "Minimal maosh", "salary_max": "Maksimal maosh",
-    "district": "Tuman/manzil", "phone": "Telefon", "contact_name": "Mas'ul shaxs",
-}
-
-
-@router.callback_query(F.data.startswith("a_edit:"))
-async def admin_edit_job_menu(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    job_id = int(call.data.split(":")[1])
-    rows = [[InlineKeyboardButton(text=label, callback_data=f"a_ef:{job_id}:{field}")] for field, label in EDIT_FIELDS.items()]
-    await call.message.answer("Qaysi maydonni tahrirlaysiz?", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
-    await call.answer()
-
-
-@router.callback_query(F.data.startswith("a_ef:"))
-async def admin_edit_field_start(call: CallbackQuery, state: FSMContext):
-    _, job_id, field = call.data.split(":")
-    await state.update_data(edit_job_id=int(job_id), edit_field=field)
-    await state.set_state(EditJobFSM.waiting_value)
-    await call.message.answer(f"Yangi qiymatni kiriting ({EDIT_FIELDS[field]}):", reply_markup=cancel_kb())
-    await call.answer()
-
-
-@router.message(EditJobFSM.waiting_value)
-async def admin_edit_field_finish(message: Message, state: FSMContext):
-    data = await state.get_data()
-    field = data["edit_field"]
-    value = message.text.strip()
-    if field in ("salary_min", "salary_max"):
-        digits = "".join(ch for ch in value if ch.isdigit())
-        value = int(digits) if digits else 0
-    update_job_field(data["edit_job_id"], field, value)
-    await state.clear()
-    await message.answer("✅ Yangilandi!", reply_markup=main_menu_kb(message.from_user.id))
-
-
-@router.callback_query(F.data == "a_broadcast")
-async def admin_broadcast_start(call: CallbackQuery, state: FSMContext):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    await state.set_state(Broadcast.text)
-    await call.message.answer("📢 Barcha foydalanuvchilarga yuboriladigan xabar matnini kiriting:", reply_markup=cancel_kb())
-    await call.answer()
-
-
-@router.message(Broadcast.text)
-async def admin_broadcast_send(message: Message, state: FSMContext, bot: Bot):
-    await state.clear()
-    users = get_all_users()
-    sent, failed = 0, 0
-    await message.answer(f"⏳ {len(users)} ta foydalanuvchiga yuborilmoqda...")
-    for u in users:
-        try:
-            await bot.send_message(u["telegram_id"], message.text)
-            sent += 1
-        except Exception:
-            failed += 1
-        await asyncio.sleep(0.05)
-    await message.answer(f"✅ Yuborildi: {sent} ta\n❌ Yuborilmadi: {failed} ta", reply_markup=main_menu_kb(message.from_user.id))
-
-
-@router.callback_query(F.data == "a_users")
-async def admin_users(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    users = get_all_users()
-    text = f"👥 Jami foydalanuvchilar: {len(users)}\n\n"
-    lines = []
-    for u in users[:50]:
-        lines.append(f"• {u['full_name']} — {u['phone'] or 'raqam yo\u2019q'}")
-    text += "\n".join(lines)
-    if len(users) > 50:
-        text += f"\n\n...va yana {len(users)-50} ta foydalanuvchi."
-    await call.message.answer(text)
-    await call.answer()
-
-
-@router.callback_query(F.data.startswith("a_resumes:"))
-async def admin_resumes(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    resumes = get_resumes()
-    if not resumes:
-        await call.message.answer("Hozircha rezyumelar yo'q.")
-        await call.answer()
-        return
-    for r in resumes[:20]:
-        text = (
-            f"📄 <b>{r['full_name']}</b>\n"
-            f"💼 Lavozim: {r['position']}\n"
-            f"☎️ Telefon: {r['phone']}\n"
-            f"📆 Tajriba: {r['experience']}\n"
-            f"📝 Qo'shimcha: {r['description']}\n"
-            f"📅 Sana: {r['created_at']}"
-        )
-        await call.message.answer(text)
-    await call.answer()
-
-
-@router.callback_query(F.data == "a_reports")
-async def admin_reports(call: CallbackQuery):
-    if not is_admin(call.from_user.id):
-        return await call.answer("⛔️", show_alert=True)
-    reports = get_reports()
-    if not reports:
-        await call.message.answer("Shikoyatlar yo'q.")
-        await call.answer()
-        return
-    for r in reports[:20]:
-        text = (
-            f"⚠️ E'lon: {r['job_title'] or '(o\u2018chirilgan)'}\n"
-            f"📝 Sabab: {r['reason']}\n"
-            f"📅 Sana: {r['created_at']}"
-        )
-        kb = InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="🗑 E'lonni o'chirish", callback_data=f"a_del:{r['job_id']}")]]
-        ) if r["job_id"] else None
-        await call.message.answer(text, reply_markup=kb)
-    await call.answer()
-
-
-# ============================================================
-# NOMA'LUM XABARLAR
-# ============================================================
+# Har qanday boshqa yozilgan xabarga javob qaytarish
 @router.message()
-async def fallback(message: Message):
+async def generic_reply(message: Message):
+    user = get_user(message.from_user.id)
+    name = user['full_name'] if user else message.from_user.full_name
     await message.answer(
-        "Kechirasiz, tushunmadim 🤔\nBosh menyudan foydalaning:",
-        reply_markup=main_menu_kb(message.from_user.id),
+        f"Muhtaram <b>{name}</b>, xabaringizni oldim. 😊\n\n"
+        "Biznesni rejalashtirish yoki hisob-kitob qilish uchun menyudagi tugmalardan foydalanishingizni iltimos qilaman. "
+        "Bu sizga kerakli ma'lumotlarni tezroq va aniqroq olishga yordam beradi! 👇",
+        reply_markup=get_main_menu(message.from_user.id)
     )
 
-
-# ============================================================
-# ISHGA TUSHIRISH
-# ============================================================
 async def main():
+    # DB initsializatsiya
     init_db()
-    # default parse mode ni HTML qilib sozlaymiz
+    
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
     dp = Dispatcher(storage=MemoryStorage())
     dp.include_router(router)
-    logger.info("🤖 Bot ishga tushishga tayyor...")
-    await bot.delete_webhook(drop_pending_updates=True)
+    
+    logger.info("🤖 Bot ishga tushmoqda...")
     await dp.start_polling(bot)
-
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
-    except KeyboardInterrupt:
-        logger.info("Bot to'xtatildi.")
+    except (KeyboardInterrupt, SystemExit):
+        logger.info("🤖 Bot to'xtatildi.")
